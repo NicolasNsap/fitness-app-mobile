@@ -1,33 +1,189 @@
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, FlatList, TextInput, Alert, ScrollView, Modal } from "react-native";
 //importar useWorkout para acceder a los datos desde un componente
 import { useWorkout } from "../context/WorkoutContext";
 import { useTheme } from "../theme/ThemeContext";
 import { useState, useEffect } from "react";
+import { workoutService } from "../services/api";
+import { setService } from "../services/api";
+import { exerciseService } from "../services/api";
+import { workoutStorage } from "../services/workoutStorage";
+
 
 //cracion del componente
 export default function WorkoutModal() {
-    //obtener datos del workout
-    const {isWorkoutActive, isMinimized, activeWorkout, toggleMinimize, endWorkout} = useWorkout();
-
     //obtener theme
     const {theme} = useTheme();
     const styles = createStyles(theme);
 
+    //obtener datos del workout
+    const {isWorkoutActive, isMinimized, activeWorkout, toggleMinimize, endWorkout} = useWorkout();
+
     //timer antes del return temprano
-    const [seconds, setSeconds] = useState(0);
+    const [workoutSeconds, setWorkoutSeconds] = useState(0);
+   //esetado del timer, isnew= true entrenamiento nuevo, comienza a contar isnew= false  inactivo entre,pasado, solo vez el tiempo
+    //const [workoutTimerActive, setWorkoutTimerActive] = useState(isNew);
+
+    //guarda el entrenamiento completo que viene del backend
+    const [workout, setWorkout] = useState<any>(null);//aun  no tenemos datos
+    const [loading, setLoading] = useState(true);//empieza cargando
+
+
+    //TIMER DE DESCANSO
+    //estados de tiempo de descanso
+    const [editingRestSetId, setEditingRestSetId] = useState<string | null>(null);
+    //valor temporal mientras el usuario escribe
+    const [editRestValue, setEditRestValue] = useState('');
+
+    //estados para el timer activo
+    //que set(serie) tiene el timer corriendo, si es null no hay timer coorriendo
+    const [activeTimerSetId, setActiveTimerSetId] = useState<string | null>(null);
+    //segundos restantes del countDown
+    const [timerSeconds, setTimerSeconds] = useState(0);
+
+    //ESTADOS PARA EDITAR NOMBRE DEL ENTRENAIENTO INLINE
+    const [editingWorkoutName, setEditingWorkoutName] = useState(false);
+    const [inlineWorkoutName, setInlineWorkoutName] = useState('');
+
+    //MODAL EGREGAR EJERCICIOS
+    //modal para agredar ejercicios al tocar "+" el modal de los ejercicio pasa a estado= true 
+    const [addExerciseModal, setAddExerciseModal] = useState(false);
+    //estados para el catalogo de ejercicios, todos los ejercicios de la lista
+    const [exerciseList, setExerciseList] = useState<any[]>([]);
+    //estados para selecionar ejercicios del modal de catalogo de ejercicios, IDs de los ejercicios que el usuario marco
+    const [selectedExercises, setSelectedExercises] = useState<string[]>([]);
+
+    //cargar datos del workout
+    const loadWorkout = async () => {
+        //sino hay un entrenamiento activo sale de la funcion, de lo contrario continua
+        if(!activeWorkout?.id) return;
+
+        try {
+            setLoading(true);
+            //primero intentar cargar desde AsyncStorage
+            const draft = await workoutStorage.get();
+
+            if ( draft && draft.id === activeWorkout.id ) {
+                //hay un draft guardado, usarlo
+                setWorkout(draft);
+            } else {
+                //no hay draft, cargar desde el backend
+                const data = await workoutService.getWorkoutById(activeWorkout.id);
+                setWorkout(data);
+
+            }
+            
+        } catch (error) {
+            console.log('Error al cargar el entrenamiento:', error);
+            
+        }finally {
+            setLoading(false);
+        }
+    };
+
+    //cargar lista de ejercicios disponibles
+    const loadExerciseList = async () => {
+        try {
+            const exercises = await exerciseService.getExercises();
+            setExerciseList(exercises);
+        } catch (error) {
+            console.log('Error al cargar ejercicios', error);
+            
+        }
+    };
+
+    //cuando abre el modal, cargar los ejercicios
+    useEffect(() => {
+        if (addExerciseModal) {
+            loadExerciseList();
+        }
+    }, [addExerciseModal]);
+
+
+    useEffect(() => {
+        if (!isMinimized && activeWorkout?.id) {
+            loadWorkout();
+        }
+    }, [isMinimized, activeWorkout?.id]);
+    
 
     useEffect(() => {
         const interval = setInterval(() => {
-            setSeconds(prev => prev + 1);
+            setWorkoutSeconds(prev => prev + 1);
         }, 1000);
         return () => clearInterval(interval);
     }, []);
     
+        //useEffect para cuenta atras del timer de descando
+    //cuando el estado del set cambia se activa el useEffect
+    useEffect(() => {
+        //si hay timer activo y quedan segundos
+        if (activeTimerSetId && timerSeconds > 0) {
+            //crear un intervalo que se ejecuta cada 1000ms(1 segundo)
+            const interval = setInterval(() => {
+                //toma el valor anterior y resta 1
+                setTimerSeconds(prev => prev -1);
+            }, 1000);
+            //limpiar el intervalo cuando el efecto se re-ejecuta
+            return () => clearInterval(interval);
+        }
+        //si hay timer activo y llego a 0 descando terminado desactiva el timer
+        if (activeTimerSetId && timerSeconds === 0) {
+            Alert.alert('¡Descanso terminado!', 'Es hora del siguiente set')
+            //desactivar timer
+            setActiveTimerSetId(null);
+        }
+        //observar  estos valores para ejecutar el useEffect
+    }, [activeTimerSetId, timerSeconds]);
 
     //si no hay entrenamiento activo, no mostrar nada
     if (!isWorkoutActive){
         return null;
     }
+
+    //crear funcion para terminar entrenaiento
+    const handleCompleteWorkout = async () => {
+        console.log('activeWorkout:', activeWorkout);  // ← Agrega esto
+        console.log('activeWorkout.id:', activeWorkout?.id);  // ← Y esto
+        try {
+            //obtner el draft de asyncStorage
+            const draft = await workoutStorage.get();
+
+            if (draft && draft.exercises) {
+                //solo enviar los ejercicios nuevos (los que tienen exerciseId)
+                const newExercises = draft.exercises.filter(
+                    (ex: any) => ex.exerciseId
+                );
+                //enviar cada ejercicio al backend
+                for (const exercise of newExercises) {
+                    //preparar los sets para el backend
+                    const setsData = exercise.sets.map((set: any) => ({
+                        setNumber: set.setNumber,
+                        weight: set.weight,
+                        reps: set.reps,
+                        restSeconds: set.restSeconds,
+                        completed: set.completed
+                    }));
+
+                    //crear ejercicio con sus sets en el backend
+                    await workoutService.addExerciseToWorkout(
+                        activeWorkout.id,
+                        exercise.exerciseId,//id del catalogo
+                        setsData
+                    );
+                }
+            }
+
+            //marcar el workout como completado
+            await workoutService.completeWorkout(activeWorkout.id, workoutSeconds);
+
+            //eliminar draft de asyncStorage
+            await workoutStorage.delete();
+            Alert.alert('¡Entrenamiento completado!', 'Buen trabajo 💪');
+            endWorkout();
+        } catch (error) {
+            Alert.alert('Error', 'No se pudo completar el entrenamiento');
+        }
+    };
 
     const formatTime = (totalSeconds: number) => {
         const mins = Math.floor(totalSeconds / 60);
@@ -37,7 +193,412 @@ export default function WorkoutModal() {
         const secsStr = secs < 10 ? '0' + secs : secs;
 
         return minsStr +  ':' + secsStr;
+    };
+
+
+
+     //funcion para esetados de seleccion de ejercicios del catalogo
+    const toggleSelectedExercises = (exercise: any) => {
+        //verficar si el id ya esta en la lista
+        if (selectedExercises.includes(exercise.id)) {
+            //ya esta seleccionado, quitalo
+            //crea un nuevo array sin el elemento que queremos quitar
+            setSelectedExercises(selectedExercises.filter(id => id !== exercise.id))
+        }else {
+            //no esta seleccionado, agregalo
+            //...(spread) copia todos los elementos y agrega uno nuevo al final
+            setSelectedExercises([...selectedExercises, exercise.id]);
+        }
+
+    };
+
+    //metodo al momento de cliquear el boton cancelar en el modal
+    const handleCancelExercisesModal = () => {
+        setAddExerciseModal(false);
+        setSelectedExercises([]);
+    };
+
+    //funcion para agregar ejercicios al workour desde el catalogo(modal)
+    const handleAddExercisesModal = async () => {
+        console.log('===DEBUG===');
+        console.log('selectedExercises:', selectedExercises);
+        console.log('exerciseList:', exerciseList);
+        try {
+            //crear nuevos ejercicios desde la lista seleccionada
+            const newExercises = selectedExercises.map((exerciseId) => {
+                //buscar info de ejercicios en el catalogo
+                const exerciseInfo = exerciseList.find((e: any) => e.id === exerciseId);
+                console.log('exerciseId:', exerciseId);
+                console.log('exerciseInfo encontrado:', exerciseInfo);
+
+                //generar id unico (timestamp + ramdom)
+                const uniqueId = `${exerciseId}-${Date.now()}-${Math.random().toString(36).substr(2,9)}`;
+
+                return {
+                    id: uniqueId,
+                    exerciseId: exerciseId, //guarda la referencia al ejercicio origianl
+                    exerciseName: exerciseInfo?.name || 'Ejercicio',
+                    notes: '',
+                    sets: [
+                        {
+                            id: `${exerciseId}-set-1`, //id temporal
+                            setNumber: 1,
+                            weight: 0,
+                            reps: 0,
+                            completed: false,
+                            restSeconds: 120,
+                        }
+                    ]
+                }
+            });
+
+            console.log('newExercises:', newExercises);
+
+            //agregar ejercicio al workout actual
+            const updatedWorkout = {
+                ...workout,
+                exercises: [...(workout?.exercises || []), ...newExercises]
+            };
+
+            //actulizar pantalla 
+            setWorkout(updatedWorkout);
+            //guardar en asynStorage
+            await workoutStorage.update(updatedWorkout);
+            console.log('updatedWorkout:', updatedWorkout.exercises);
+
+            setAddExerciseModal(false);
+            setSelectedExercises([]);
+
+        } catch (error) {
+            console.log('Error', error);
+            Alert.alert('Error', 'no se puso agregar el ejercicio')
+            
+        }
+    };    
+    
+
+    //FUNCIONES PARA FORMATO DEL TIEMPO DE DESCANSO
+
+    //formatear mientras escribe
+    const formatRestInput = (value: string) => {
+        const numbers = value.replace(/\D/g,  ''); //solo numeros
+        if (numbers.length === 0) return '0:00';
+        if (numbers.length === 1) return `0:0${numbers}`;
+        if (numbers.length === 2) return `0:${numbers}`;
+
+        const mins = numbers.slice(0, -2);
+        const secs = numbers.slice(-2);
+        return `${mins}:${secs}`;
+    };
+
+    //convertir formato a segundos 
+    const restInputToSeconds = (value: string) => {
+        const numbers = value.replace(/\D/g,  '');
+        if (numbers.length === 0) return 0;
+        if (numbers.length <= 2) return parseInt(numbers);
+
+        const mins = parseInt(numbers.slice(0, -2));
+        const secs = parseInt(numbers.slice(-2));
+        return (mins * 60) + secs;
+    };
+
+    //EDITAR NOMBRE DEL ENTRENAMIENTO
+
+    //iniciar edicion del nombre
+    const handleStartEditName = () => {
+        setEditingWorkoutName(true);
+        setInlineWorkoutName(workout.name || '');
+    };
+
+    //guardar nombre editado
+    const handleSaveInlineName = async () => {
+        console.log('ID del workout: ', activeWorkout.id);
+        try {
+            const updatedWorkout = {
+                ...workout,
+                name: inlineWorkoutName
+            };
+
+            setWorkout(updatedWorkout);
+            await workoutStorage.update(updatedWorkout);
+            setEditingWorkoutName(false);
+        } catch (error) {
+            Alert.alert('Error', 'No se pudo actualizar el nombre');
+            
+        }
+    };
+
+
+
+        //ACCIONES SOBRE EL ENTRENAMIENTO 
+    //eliminar un entrenamiento
+    const handleDeleteWorkout = (workoutId: string, workoutName: string) => {
+        //mensaje de alerta
+        Alert.alert(
+            'Eliminar entrenamiento',
+            `¿Eliminar ${workoutName}?`,
+            //array de botones
+            [
+                {text: 'Cancelar', style: 'cancel'},
+                {text: 'Eliminar', style: 'destructive', 
+                    onPress: async () => {
+                        try {
+                            await workoutService.deleteWorkout(workoutId);
+                            (navigation as any).navigate('MainTabs');
+                        } catch (error) {
+                            Alert.alert('Error', 'No se puede eliminar el entrenamiento');
+                            
+                        }
+                    }
+                },
+            ]
+        )
+        
+    };
+
+
+        //FUNCION PARA FORMATEAR FECHA
+    const formatDate = (dateString: string) => {
+        const date = new Date(dateString + 'T00:00:00');
+        const today = new Date();
+
+        const days = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+        const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+        const dayName = days[date.getDay()];
+        const dayNumber = date.getDate();
+        const monthName = months[date.getMonth()];
+        const year = date.getFullYear();
+
+        //si es otro anio, mostrar el anio
+        if (year !== today.getFullYear()) {
+            return `${dayName} ${dayNumber} ${monthName} ${year}`;
+        }
+        return `${dayName} ${dayNumber} ${monthName}`;
+    };
+
+        //eliminar ejercicio del entrenaiento
+    const handleDeleteExercise = (exerciseId: string, exerciseName: string) => {
+        console.log('workout.id:', workout.id);
+        console.log('exerciseId:', exerciseId);
+        //alerta de eliminacion del ejercicio
+        Alert.alert(
+            'Eliminar ejercicio',
+            `¿Eliminar ${exerciseName} del workout?`,
+            //array de botones
+            [
+                { text: 'Cancelar', style: 'cancel'},
+                { 
+                    text: 'Eliminar', 
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            //filtrar el ejercicio eliminado
+                            const updatedWorkout = {
+                                ...workout,
+                                exercises: workout.exercises.filter(
+                                    (ex: any) => ex.id !== exerciseId
+                                )
+                            };
+
+                            setWorkout(updatedWorkout);
+                            await workoutStorage.update(updatedWorkout);
+                            
+                        } catch (error) {
+                            console.log('Error:', error);
+                            Alert.alert('Error', 'No se puede eliminar el ejercicio');
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
+        //ACCIONES SOBRE  LOS SETS
+
+    //metodo para agregar un set(serie)
+    const handleAddSet = async (exercise: any) => {
+        try {
+            //obtener ultimo set del ejercicio
+            const lastSet = exercise.sets[exercise.sets.length -1];
+
+            //calcular valores del nuevo set
+            const newSetNumber = lastSet ? lastSet.setNumber + 1 : 1;
+            const newWeight = lastSet ? lastSet.weight : 0;
+            const newReps = lastSet ? lastSet.reps : 0;
+            const newRestSeconds = lastSet ? lastSet.restSeconds : 120;
+            
+            //crear nuevo set con id temporal
+            const newSet = {
+                id: `${exercise.id}-set-${newSetNumber}`,
+                setNumber: newSetNumber,
+                weight: newWeight,
+                reps: newReps,
+                restSeconds: newRestSeconds
+            };
+
+            //agregar al workout
+            const updatedWorkout = {
+                ...workout,
+                exercises: workout.exercises.map((ex: any) => {
+                    if (ex.id !== exercise.id) {
+                        return ex;
+                    }
+                    return {
+                        ...ex,
+                        sets: [...ex.sets, newSet]
+                    };
+                })
+            };
+
+            setWorkout(updatedWorkout);
+            await workoutStorage.update(updatedWorkout);
+
+        } catch (error) {
+            Alert.alert('Error', 'No se pudo agregar el set');
+        }
+    };
+
+     //funcion para iniciar timer al marcar
+    const handleToggleCompleted = async (exerciseId: string, set: any) => {
+        try {
+            //el simbolo ! invierte al valor
+            const newCompleted =  !set.completed;
+
+            const updatedWorkout = {
+            ...workout,
+            exercises: workout.exercises.map((exercise: any) => {
+                if (exercise.id !== exerciseId) {
+                    return exercise;
+                }
+                return {
+                    ...exercise,
+                    sets: exercise.sets.map((s: any) => {
+                        if (s.id !== set.id) {
+                            return s;
+                        }
+                        return { ...s, completed: newCompleted};
+                    })
+                };
+            })
+        };
+
+        setWorkout(updatedWorkout);
+        await workoutStorage.update(updatedWorkout);
+
+        //si marca como completado y tiene tiempo de descando, iniciar timer
+        if (newCompleted && set.restSeconds > 0 ) {
+            setActiveTimerSetId(set.id);
+            setTimerSeconds(set.restSeconds);
+        }
+        } catch (error) {
+            Alert.alert('Error', 'No se pudo actulizar el set');
+            
+        } 
+    };
+
+    //funcion para cada edicion de set
+    //guardar peso del set
+    const handleSaveWeight = async (exerciseId: string, setId: string, newWeight: string) => {
+        console.log('guardando peso:' , newWeight);
+        const weight = parseFloat(newWeight) || 0;
+
+        const updatedWorkout = {
+            ...workout,
+            exercises: workout.exercises.map((exercise: any) => {
+                if (exercise.id !== exerciseId) {
+                    return exercise;
+                }
+                return {
+                    ...exercise,
+                    sets: exercise.sets.map((set: any) => {
+                        if (set.id !== setId) {
+                            return set;
+                        }
+                        return { ...set, weight: weight};
+                    })
+                };
+            })
+        };
+        setWorkout(updatedWorkout);
+        await workoutStorage.update(updatedWorkout);
+    };
+
+    //guardar reps del set
+    const handleSaveReps = async (exerciseId: string, setId: string, newReps: string) => {
+        const reps = parseFloat(newReps) || 0;
+
+        const updatedWorkout = {
+            ...workout,
+            exercises: workout.exercises.map((exercise: any) => {
+                if (exercise.id !== exerciseId) {
+                    return exercise;
+                }
+                return {
+                    ...exercise,
+                    sets: exercise.sets.map((set: any) => {
+                        if (set.id !== setId) {
+                            return set;
+                        }
+                        return { ...set, reps: reps};
+                    })
+                };
+            })
+        };
+        setWorkout(updatedWorkout);
+        await workoutStorage.update(updatedWorkout);
     }
+   
+
+    //EDITAR TIEMPO DE DESCANDO
+
+    //funcione para editar el tiempo de descando
+    const handleEditRest = (set: any) => {
+        //guardar el id del set que vamos a editar
+        setEditingRestSetId(set.id);
+        //convertir segundos a formato (ejemplo  120 -> 200)
+        const mins = Math.floor((set.restSeconds || 0) / 60);
+        const secs = (set.restSeconds || 0) % 60;
+        const formatted = mins > 0 ? `${mins}${secs.toString().padStart(2, '0')}` : secs.toString(); 
+
+        setEditRestValue(formatted);
+
+    };
+
+    //funcion para guardar el timpo seteado por el uaurio
+    const handleSaveRest = async (exerciseId: string, set: any) => {
+        try {
+            const restSeconds = restInputToSeconds(editRestValue)
+            
+            const updatedWorkout = {
+                ...workout,
+                exercises: workout.exercises.map((exercise: any) => {
+                    if (exercise.id !== exerciseId) {
+                        return exercise;
+                    }
+                    return {
+                        ...exercise,
+                        sets: exercise.sets.map((s: any) => {
+                            if(s.id !== set.id) {
+                                return s;
+                            }
+                            return { ...s, restSeconds: restSeconds};
+                        })
+                    };
+                })
+            };
+
+            setWorkout(updatedWorkout);
+            await workoutStorage.update(updatedWorkout);
+            setEditingRestSetId(null);
+        } catch (error) {
+            Alert.alert('Error', 'No se pudo actulizar el tiempo de descanso');
+        }
+        
+    };
+
+    
+
 
     //si hay entrenamiento, mostrar el modal
     return (
@@ -46,34 +607,230 @@ export default function WorkoutModal() {
             {isMinimized ? (
                 //vista minimizada
                 <TouchableOpacity style={styles.minimizedBar} onPress={toggleMinimize}>
-                    <Text style={styles.title}>{activeWorkout.name}</Text>
-                    <Text style={styles.timer}>{formatTime(seconds)}</Text>
+                    <Text style={styles.title}>{ activeWorkout.name}</Text>
+                    <Text style={styles.timer}>{formatTime(workoutSeconds)}</Text>
                 </TouchableOpacity>
             ) : (
                 //vista expandida
-                <View style={styles.expandeModal}>
+                <View style={styles.expandedModal}>
                     {/* rayita para minimizar */}
                     <TouchableOpacity onPress={toggleMinimize}>
                         <View style={styles.dragIndicator}/>
                     </TouchableOpacity>
 
-                    <Text style={styles.title}>{activeWorkout.name}</Text>
-                    <Text style={styles.timer}>{formatTime(seconds)}</Text>
+                    <View style={styles.header}>
+                        <View>
+                            {/* editar el nombre del entrenamiento*/}
+                            {editingWorkoutName ? (
+                                <TextInput
+                                    style={styles.title}
+                                    value={inlineWorkoutName}
+                                    onChangeText={setInlineWorkoutName}
+                                    autoFocus={true}
+                                    onBlur={handleSaveInlineName}
+                                />
+                            ) : (
 
-                    <TouchableOpacity style={styles.endButton} onPress={endWorkout}>
-                        <Text style={styles.endButtonText}>Terminar</Text>
-                    </TouchableOpacity>
+                                <TouchableOpacity onPress={handleStartEditName}>
+                                    <Text style={styles.title}>{workout?.name || activeWorkout.name }</Text>
+                                </TouchableOpacity>
+                            )}
+
+                            <Text style={styles.timerText}>
+                                ⏱️ {Math.floor(workoutSeconds / 3600)}:{(Math.floor(workoutSeconds / 60) % 60).toString().padStart(2, '0')}:{(workoutSeconds % 60).toString().padStart(2, '0')}
+                            </Text>
+
+                        </View>
+
+                        {/* boton para terminar entrenamiento */}
+                        <TouchableOpacity style={styles.completeButton} onPress={handleCompleteWorkout}>
+                            <Text style={styles.completeButtonText}>terminar</Text>
+                        </TouchableOpacity>
+                        
+                    </View>
+                    <Text style={styles.date}>{workout?.date ? formatDate(workout.date) : ''}</Text>
+
+                    {/* agregar ejecicios al entrenamiento */}
+                    {loading ? (
+                        <Text style={styles.loadingText}>Cargando...</Text>
+                    ) : !workout ? (
+                        <Text style={styles.loadingText}>Cargando...</Text>
+                    ) : (
+                        <>
+                            {workout.exercises?.length === 0 ? (
+                                    <Text style={styles.empty}>No hay ejercicios aún</Text>
+                                ) : (
+                                    <FlatList
+                                        //los datos (array de ejercicios)
+                                        data={workout.exercises}
+                                        //ID unico de cada uno de los datos en este caso de los ejercicios
+                                        keyExtractor={(item: any) => item.id}
+                                        //renderItem indica como dibujar cada elemento de la lista
+                                        renderItem={({ item: exercise }) => (
+                                            //tarjeta de ejercicio
+                                        <View style={styles.exerciseCard}>
+                                            {/* nombre del ejercicio + boton eliminar ejercicio */}
+                                            <View style={styles.exerciseHeader}>
+                                                <Text style={styles.exerciseName}>{exercise.exerciseName || exercise.name}</Text>
+                                        
+                                                {/*boton para eliminar ejercicios */}
+                                                <TouchableOpacity 
+                                                    onPress={() => handleDeleteExercise(exercise.id, exercise.exerciseName)}
+                                                >
+                                                    <Text style={styles.deleteButton}>x</Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        
+                                            {/* encabezado de las columnas */}
+                                            <View style={styles.setHeader}>
+                                                <Text style={[styles.setHeaderText, styles.setHeaderSerie]}>Serie</Text>
+                                                <Text style={[styles.setHeaderText, styles.setHeaderKg]}>Kg</Text>
+                                                <Text style={[styles.setHeaderText, styles.setHeaderRep]}>Rep.</Text>
+                                                <Text style={[styles.setHeaderText, styles.setHeaderCheck]}>✓</Text>
+                                            </View>
+                                            {/* se recorre cada uno de los elementos(sets) del array y se retorna en la ui */}
+                                            {exercise.sets?.map((set: any, index: number) => (
+                                                //{/* <View key={index} style={[styles.setContainer, set.completed && styles.setRowCompleted]}> */}
+                                                <View key={index} style={[styles.setContainer, set.completed && styles.setRowComleted]}>
+                                                    {/* fila del set: numero, peso, resps, checkbox */}
+                                                    <View key={index} style={styles.setRow}>
+                                                        {/* numero de serie */}
+                                                        <Text style={styles.setNumberBox}>{set.setNumber}</Text>
+                                            
+                                                        {/*edicion inline peso */}
+                                                        {set.completed ? (
+                                                            <Text style={styles.setTextCompleted}>{set.weight}</Text>
+                                                        ) : (
+                                                            <TextInput
+                                                                style={styles.setInputInline}
+                                                                defaultValue={set.weight.toString()}
+                                                                keyboardType="numeric"
+                                                                placeholder=""
+                                                                onEndEditing={(e) => handleSaveWeight(exercise.id, set.id, e.nativeEvent.text)}
+                                                            />
+                                                        )}  
+                                                        {/*edicion inline reps */}
+                                                        {set.completed ? (
+                                                            <Text style={styles.setTextCompleted}>{set.reps}</Text>
+                                                        ) : (
+                                                            <TextInput
+                                                                style={styles.setInputInline}
+                                                                defaultValue={set.reps.toString()}
+                                                                keyboardType="numeric"
+                                                                placeholder=""
+                                                                onEndEditing={(e) => handleSaveReps(exercise.id, set.id, e.nativeEvent.text)}
+                                                            />
+                                                        )}  
+                                                        {/* checkbox para marcar serie como completada */}
+                                                        <TouchableOpacity
+                                                            style={[styles.checkboxSet, set.completed && styles.checkboxSetCompleted]} 
+                                                            onPress={() => handleToggleCompleted(exercise.id, set)}
+                                                        >
+                                                            <Text style={[styles.checkboxSetText, !set.completed && styles.checkboxSetTextIncomplete]}>✓</Text>
+                                                    
+                                                        </TouchableOpacity>
+                                                    </View>
+                                                    
+                                                    {/*editando tiempo de descanso */}
+                                                    {editingRestSetId === set.id ? (
+                                                    
+                                                        <View style={styles.restEditRow}>
+                                                            <View style={styles.restLine}/>
+                                                            {/* input editable */}
+                                                            <TextInput
+                                                                style={styles.restInput}
+                                                                value={editRestValue}
+                                                                onChangeText={setEditRestValue}
+                                                                keyboardType="numeric"
+                                                                //teclado aparece automaticamente                                            
+                                                                autoFocus={true}
+                                                                //guardar cuando el usuario sale del input
+                                                                onBlur={() => handleSaveRest(exercise.id, set)}
+                                                            />
+                                                            <View style={styles.restLine}/>
+                                                        </View>
+                                                    ) : (
+                                                        //texto con el timer
+                                                        <TouchableOpacity onPress={() => handleEditRest(set)} style={styles.restRow}>
+                                                            <View style={styles.restLine}/>
+                                                            <Text style={[styles.restText, activeTimerSetId === set.id && styles.activeTimer]}>
+                                                                {activeTimerSetId === set.id 
+                                                                    ? `⏱️ ${Math.floor(timerSeconds / 60)}:${(timerSeconds % 60).toString().padStart(2, '0')}`
+                                                                    : `${set.restSeconds ? `${Math.floor(set.restSeconds / 60)}:${(set.restSeconds % 60).toString().padStart(2, '0')}` : '0:00'}`
+                                                                }
+                                                            </Text>
+                                                            <View style={styles.restLine}/>
+                                                        </TouchableOpacity>
+                                                    )}  
+                                                </View>
+                                            ))}
+                                            <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
+                                                <Text style={styles.addSetButtonText}>agregar serie</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
+                                />
+                                
+                            )}
+
+                            {/* BOTON PARA AGREGAR EJERCICO */}
+                            <TouchableOpacity style={styles.addExerciseButton} onPress={() => setAddExerciseModal(true)}>
+                                <Text style={styles.addExerciseButtonText}>+ agregar ejercicio</Text>
+                            </TouchableOpacity>
+
+                            {/* BOTON ELIMINAR ENTRENAMIENTO */}
+                            <TouchableOpacity style={styles.deleteWorkoutButton} onPress={() => handleDeleteWorkout(activeWorkout.id, workout.name)}>
+                                <Text style={styles.buttonText}>Eliminar entrenamiento</Text>
+                            </TouchableOpacity>
+
+                        </>
+                    )}
+                    {/* modal que muestra el catalogo de ejercicios para seleccionar*/}
+                    <Modal visible={addExerciseModal} transparent={true} animationType="slide">
+                        <View style={styles.modalAddExerciseCatalog}>
+                            <View style={styles.modalContent}>
+                                <Text style={styles.modalTitleExerciseCatalog}>catalogo de ejercicios</Text>
+                                <FlatList 
+                                    data={exerciseList} 
+                                    keyExtractor={(item: any) => item.id}
+                                    renderItem={({item: exercise}) => (
+                                        <TouchableOpacity
+                                            //al tocar selecciona/deselecciona
+                                            onPress={() => toggleSelectedExercises(exercise)}
+                                            style={[
+                                                styles.catalogExerciseItem,
+                                                //esta seleccionado  ,  si esta seleccionado aplica estilo verde
+                                                selectedExercises.includes(exercise.id) && styles.catalogExerciseItemSelected
+                                            ]}
+                                        >
+                                            <Text style={styles.catalogExerciseName}>{exercise.name}</Text>
+                                            <Text style={styles.catalogExerciseMuscle}>{exercise.muscleGroup}</Text>
+
+                                        </TouchableOpacity>
+
+                                    )}
+                                />
+
+                                <View style={styles.modalButtons}>
+                                    <TouchableOpacity style={styles.cancelButton} onPress={handleCancelExercisesModal}>
+                                        <Text style={styles.cancelButtonText}>Cancelar</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity style={styles.saveButton} onPress={handleAddExercisesModal}>
+                                        <Text style={styles.saveButtonText}>Agregar ({selectedExercises.length})</Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                            </View>
+                        </View>
+                    </Modal>  
                 </View>
-
-            )}
-        </View>
-    );
-
+            )} 
+        </View>  
+    )
 }
 
 const createStyles = (theme: any) => StyleSheet.create({
     containerMinimized: {
-        position: 'absolute',
         bottom: 74,
         left: 0,
         right: 0,
@@ -94,7 +851,7 @@ const createStyles = (theme: any) => StyleSheet.create({
         alignItems: 'center',
         padding: 15,
     },
-    expandeModal: {
+    expandedModal: {
         height: '100%',
         padding: 20,
     },
@@ -128,5 +885,426 @@ const createStyles = (theme: any) => StyleSheet.create({
         fontWeight: 'bold',
         fontSize: 14,
     },
+    header: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    loadingText: {
+        color: theme.textSecondary,
+        fontSize: 16,
+    },
+    infoText: {
+        color: theme.textPrimary,
+        fontSize: 16,
+    },
+    content: {
+        flex: 1,
+    
+    
+    
+    },
+    setRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingVertical: 8,
+    },
+    setNumber: {
+        flex: 1,
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: theme.textPrimary,
+        textAlign: 'center',
+    },
+    setValue: {
+        flex: 2,
+        fontSize: 16,
+        color: theme.textPrimary,
+        textAlign: 'center',
+    
+    
+    },
+    addExerciseButton: {
+        backgroundColor: theme.primary,
+        padding: 15,
+        borderRadius: 8,
+        alignItems: 'center',
+        marginTop: 10,
+    },
+    addExerciseButtonText: {
+        color: '#FFFFFF',
+        fontWeight: 'bold',
+        fontSize: 16,
+    },
+    modalOverlay: {
+        position: 'absolute',
+        top: 0,
+        bottom: 0,
+        left: 0,
+        right: 0,
+        backgroundColor: theme.background,
+        justifyContent: 'center',
+        padding: 20,
+    },
+    completeButton: {
+        backgroundColor: '#34C759',
+        paddingVertical: 8,
+        paddingHorizontal: 15,
+        borderRadius: 8,
+    },
+    completeButtonText: {
+        color: '#fff',
+        fontWeight: 'bold',
+        fontSize: 14,
+    },
+    date: {
+        fontSize: 16,
+        color: '#666',
+        marginBottom: 10,
+    },
 
-})
+    countExerciseSets: {
+        flexDirection: 'row',
+        justifyContent: 'space-around',
+        padding: 15,
+        backgroundColor: theme.cardBackground,
+        borderRadius: 9,
+        marginBottom: 20,
+        
+    },
+    totalExercises: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        marginBottom: 8,
+        color: theme.textPrimary,
+    },
+    totalSets: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        marginBottom: 9,
+        color: theme.textPrimary,
+    },
+    sectionTitle: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        marginBottom: 10,
+        color: theme.textPrimary,
+    },
+    empty: {
+        color: '#888',
+        textAlign: 'center',
+        marginTop: 20,
+    },
+    exerciseCard: {
+        marginBottom: 20,
+        flexDirection: 'column',
+        marginHorizontal: -21,
+        paddingHorizontal: 20,
+    },
+
+    exerciseName: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: theme.primary,
+    },
+    sectionHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 10,
+    },
+    addButton: {
+        backgroundColor: '#007AFF',
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    addButtonText: {
+        color: '#fff',
+        fontSize: 20,
+        fontWeight: 'bold',
+    },
+    setEditText: {
+        fontSize: 14,
+        color: '#666',
+        marginTop: 5,
+        backgroundColor: theme.cardBackground,
+    },
+    setRowComleted: {
+        backgroundColor: 'rgba(52, 199, 89, 0.15)',
+        marginHorizontal: -20,
+        paddingHorizontal: 20,
+    },
+    setTextCompleted: {
+        flex: 2,
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: theme.textPrimary,
+        textAlign: 'center',
+        marginHorizontal: 5,
+    },
+    textX: {
+        fontSize: 16,
+        color: theme.textPrimary,
+
+
+    },
+    exerciseHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 5,
+    },
+    addSetButton: {
+        backgroundColor: '#007AFF',
+        padding: 10,
+        borderRadius: 8,
+        alignItems: 'center',
+        marginTop: 10,
+    },
+    addSetButtonText: {
+        color: '#fff',
+        fontWeight: 'bold',
+
+    },
+    catalogExerciseName: {
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: theme.textPrimary,
+    },
+    catalogExerciseMuscle: {
+        fontSize: 14,
+        color: theme.textSecondary,
+    },
+
+    setContainer: {
+        marginHorizontal: 0,
+        paddingVertical: 5,
+        borderRadius: 0,
+        
+    },
+    restRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginVertical: 5,
+    },
+    restLine: {
+        flex: 1,
+        maxWidth: 150,
+        marginHorizontal: 8,
+        height: 2,
+        backgroundColor: theme.success,
+
+    },
+    restEditRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    restInput: {
+        borderWidth: 1,
+        borderColor: '#007AFF',
+        borderRadius: 4,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        width: 60,
+        fontSize: 14,
+        textAlign: 'center',
+    },
+    activeTimer: {
+        color: '#007AFF',
+        fontWeight: 'bold',
+        fontSize: 14,
+    },
+    setNumberBox: {
+        flex: 1,
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: theme.textPrimary,
+        textAlign: 'center',
+    },
+    setInputInline: {
+        flex: 2,
+        borderRadius: 5,
+        paddingVertical: 5,
+        textAlign: 'center',
+        marginHorizontal: 30,
+        backgroundColor: theme.inputBackground,
+        color: theme.textPrimary,
+    },
+    checkboxSet: {
+        width: 27,
+        height: 27,
+        borderRadius: 7,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    checkboxSetCompleted: {
+        backgroundColor: theme.success,
+        borderBlockColor: theme.success,
+    },
+    checkboxSetText: {
+        color: '#FFFFFF',
+        fontSize: 16,
+        fontWeight: 'bold',
+    },
+    checkboxSetTextIncomplete: {
+        color: theme.textSecondary,
+    },
+    setValues: {
+        flexDirection: 'row',
+        flex: 1,
+        justifyContent: 'space-around',
+    },
+    catalogExerciseItem: {
+        padding: 15,
+        borderBottomWidth: 1,
+        borderBottomColor: '#435663',
+        backgroundColor: theme.background,
+        
+    },
+
+
+    setHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 1,
+        marginBottom: 10,
+    },
+    setHeaderText: {
+        color: theme.textSecondary,
+        fontSize: 16,
+        fontWeight: 'bold',
+        textAlign: 'center',
+    },
+    setHeaderSerie: {
+        flex: 1,
+        textAlign: 'center',
+    },
+    setHeaderKg: {
+        flex: 2,
+        textAlign: 'center',
+    },
+    setHeaderRep: {
+        flex: 2,
+        textAlign: 'center',
+    },
+    setHeaderCheck: {
+        flex: 1,
+        textAlign: 'center',
+    
+        
+    },
+    setRowCompleted: {
+        backgroundColor: 'rgba(52, 199, 89, 0.15)',
+        alignItems: 'baseline',
+
+
+    },
+    setNUmber: {
+        width: 40,
+        fontSize: 16,
+        fontWeight: 'bold',
+        color: theme.textPrimary,
+        textAlign: 'center',
+    },
+    setInput: {
+        width: 70,
+        borderRadius: 8,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        fontSize: 16,
+        textAlign: 'center',
+        backgroundColor: theme.inputBackground,
+        color: theme.textPrimary,
+    },
+    checkBoxCOntainer: {
+        width: 40,
+        alignItems: 'center',
+    },
+    timerText: {
+        fontSize: 16,
+        alignItems: 'center',
+        color: '#666',
+        marginTop: 5,
+    },
+
+    deleteWorkoutButton: {
+        backgroundColor: '#FF3B30',
+        padding: 15,
+        borderRadius: 8,
+        alignItems: 'center',
+        marginTop: 20,
+    },
+    buttonText: {
+        color: '#fff',
+        fontSize: 16,
+        fontWeight: 'bold',
+    },
+        modalAddExerciseCatalog: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: theme.Background,
+        borderRadius: 10,
+    },
+    modalContent: {
+        padding: 20,
+        borderRadius: 10,
+        width: '80%',
+        backgroundColor: theme.background,
+    },
+        modalTitleExerciseCatalog: {
+        fontSize: 18,
+        fontWeight: 'bold',
+        marginBottom: 15,
+        textAlign: 'center',
+        color: theme.textPrimary,
+    },
+    
+    catalogExerciseItemSelected: {
+        backgroundColor: theme.cardBackground,
+    },
+    modalButtons: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        marginTop: 15,
+    },
+    cancelButton: {
+        padding: 10,
+        flex: 1,
+        marginRight: 10,
+        alignItems: 'center',
+        borderRadius: 8,
+        backgroundColor: '#ccc',
+    },
+    cancelButtonText: {
+        color: '#333',
+        fontWeight: 'bold',
+    },
+    saveButton: {
+        padding: 10,
+        flex: 1,
+        alignItems: 'center',
+        borderRadius: 8,
+        backgroundColor: '#007AFF',
+    },
+    saveButtonText: {
+        color: '#fff',
+        fontWeight: 'bold',
+    },
+    deleteButton: {
+        color: '#FF3B30',
+        fontSize: 18,
+        fontWeight: 'bold',
+        padding: 5,
+    },
+    restText: {
+        color: theme.textPrimary,
+    },
+ 
+    
+
+});

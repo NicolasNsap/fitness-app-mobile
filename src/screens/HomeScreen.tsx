@@ -2,7 +2,7 @@
 //flatList lista eficiente para mostrar muchos items
 //keysExtractor ID unico para cada item
 //renderItem como se ve cada workout
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert } from 'react-native';
 import { useState, useEffect, useCallback } from 'react';
 import { workoutService } from '../services/api';
 //AsyncStorage -> acceder al almacenamiento donde se guardo el token
@@ -11,6 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { useWorkout } from '../context/WorkoutContext';
+import { workoutStorage } from '../services/workoutStorage';
 
 
 
@@ -35,6 +36,37 @@ export default function HomeScreen() {
         }, [])
             //cuando la pantalla carga ejecuta loadWorkout() una vez
     );
+
+    useEffect(() => {
+        const checkPendingWorkout = async () => {
+            const hasPending = await workoutStorage.hasPendingWorkout();
+            if (hasPending) {
+                Alert.alert(
+                    'Entrenamiento pendiente',
+                    'tienes un entrenamiento sin terminar, Deseas continuar?',
+                    [
+                        {
+                            text: 'Descartar',
+                            style: 'destructive',
+                            onPress: async () => {
+                                await workoutStorage.delete();
+                            }
+                        },
+                        {
+                            text: 'Continuar',
+                            onPress: async () => {
+                                const draft = await workoutStorage.get();
+                                if (draft) {
+                                    startWorkout(draft);
+                                }
+                            }
+                        }
+                    ]
+                )
+            }
+        };
+        checkPendingWorkout();
+    }, []);
 
     //funcion de cargar los entrenamientos
     const loadWorkouts = async () => {
@@ -75,8 +107,14 @@ export default function HomeScreen() {
             const today = new Date().toISOString().split('T')[0];//"2026-08-06"
             const workout = await workoutService.createWorkout('Entrenamiento', today);
 
+            //guardar draft el local
+            await workoutStorage.create(workout);
+
             //activar le modal flotante
             startWorkout(workout);
+
+            //navegar a la pantalla de detalle
+            (navigation as any).navigate('WorkoutDetail', { workoutId: workout.id, isNew: true });
         } catch (error) {
             console.log('Error al crear entrenamiento:', Error);
             

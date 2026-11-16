@@ -59,16 +59,20 @@ export default function WorkoutModal() {
 
         try {
             setLoading(true);
+            console.log('activeWorkout.id:', activeWorkout.id);
             //primero intentar cargar desde AsyncStorage
             const draft = await workoutStorage.get();
+            console.log('draft.id:', draft?.id);
 
             if ( draft && draft.id === activeWorkout.id ) {
                 //hay un draft guardado, usarlo
+                console.log('draft ejercicios:', draft.exercises?.length || 0);
                 setWorkout(draft);
             } else {
                 //no hay draft, cargar desde el backend
-                const data = await workoutService.getWorkoutById(activeWorkout.id);
-                setWorkout(data);
+                setWorkout(activeWorkout);
+                console.log('cargando el backend')
+                await workoutStorage.create(activeWorkout);
 
             }
             
@@ -112,8 +116,15 @@ export default function WorkoutModal() {
         }, 1000);
         return () => clearInterval(interval);
     }, []);
+
+    //reinicia todo cuando cambia el workout
+    useEffect(() => {
+        setWorkoutSeconds(0);
+        setActiveTimerSetId(null);
+        setTimerSeconds(0);
+    }, [activeWorkout?.id]);
     
-        //useEffect para cuenta atras del timer de descando
+    //useEffect para cuenta atras del timer de descando
     //cuando el estado del set cambia se activa el useEffect
     useEffect(() => {
         //si hay timer activo y quedan segundos
@@ -127,13 +138,13 @@ export default function WorkoutModal() {
             return () => clearInterval(interval);
         }
         //si hay timer activo y llego a 0 descando terminado desactiva el timer
-        if (activeTimerSetId && timerSeconds === 0) {
+        if (isWorkoutActive && activeTimerSetId && timerSeconds === 0) {
             Alert.alert('¡Descanso terminado!', 'Es hora del siguiente set')
             //desactivar timer
             setActiveTimerSetId(null);
         }
         //observar  estos valores para ejecutar el useEffect
-    }, [activeTimerSetId, timerSeconds]);
+    }, [activeTimerSetId, timerSeconds, isWorkoutActive]);
 
     //si no hay entrenamiento activo, no mostrar nada
     if (!isWorkoutActive){
@@ -238,6 +249,7 @@ export default function WorkoutModal() {
                     id: uniqueId,
                     exerciseId: exerciseId, //guarda la referencia al ejercicio origianl
                     exerciseName: exerciseInfo?.name || 'Ejercicio',
+                    muscleGroup: exerciseInfo?.muscleGroup || '',
                     notes: '',
                     sets: [
                         {
@@ -332,32 +344,46 @@ export default function WorkoutModal() {
 
         //ACCIONES SOBRE EL ENTRENAMIENTO 
     //eliminar un entrenamiento
-    const handleDeleteWorkout = (workoutId: string, workoutName: string) => {
+    const handleCancelWorkout = () => {
         //mensaje de alerta
         Alert.alert(
-            'Eliminar entrenamiento',
-            `¿Eliminar ${workoutName}?`,
+            'Cancelar entrenamiento',
+            `¿Seguro que quieres cancelar? Se perdera el progreso.`,
             //array de botones
             [
-                {text: 'Cancelar', style: 'cancel'},
-                {text: 'Eliminar', style: 'destructive', 
+                {text: 'No', style: 'cancel'},
+                {
+                    text: 'Si, cancelar', 
+                    style: 'destructive', 
                     onPress: async () => {
                         try {
-                            await workoutService.deleteWorkout(workoutId);
-                            (navigation as any).navigate('MainTabs');
-                        } catch (error) {
-                            Alert.alert('Error', 'No se puede eliminar el entrenamiento');
+                            //intentar eliminar del backend (ignorar si no existe)
+                            await workoutService.deleteWorkout(activeWorkout.id).catch(() => {});
+                            
+                        } catch (error: any) {
+                            //solo ignorar si es 404(no existe), otros errores si importan
+                            if (error?.response?.status !== 404) {
+                                console.log('Error eliminando del backend:', error);
+                            }
                             
                         }
+                        //limpiar timer de descanso
+                        setActiveTimerSetId(null);
+                        setTimerSeconds(0);
+
+                        //siempre limpiar local y cerrar
+                        await workoutStorage.delete();
+                        //cerrar modal
+                        endWorkout();
                     }
                 },
             ]
-        )
+        );
         
     };
 
 
-        //FUNCION PARA FORMATEAR FECHA
+    //FUNCION PARA FORMATEAR FECHA
     const formatDate = (dateString: string) => {
         const date = new Date(dateString + 'T00:00:00');
         const today = new Date();
@@ -779,8 +805,8 @@ export default function WorkoutModal() {
                             </TouchableOpacity>
 
                             {/* BOTON ELIMINAR ENTRENAMIENTO */}
-                            <TouchableOpacity style={styles.deleteWorkoutButton} onPress={() => handleDeleteWorkout(activeWorkout.id, workout.name)}>
-                                <Text style={styles.buttonText}>Eliminar entrenamiento</Text>
+                            <TouchableOpacity style={styles.deleteWorkoutButton} onPress={handleCancelWorkout}>
+                                <Text style={styles.buttonText}>cancelar entrenamiento</Text>
                             </TouchableOpacity>
 
                         </>

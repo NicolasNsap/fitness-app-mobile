@@ -34,9 +34,11 @@ export const workoutStorage = {
 
     //eliminar
     delete: async () => {
+        console.log('eliminando draft...');
         //buscar en Asynctorage
         const exists = await AsyncStorage.getItem(WORKOUT_DRAFT_KEY);
         await AsyncStorage.removeItem(WORKOUT_DRAFT_KEY);
+        console.log('Draft eliminado:', exists !== null);
         return exists !== null;
     },
 

@@ -106,15 +106,15 @@ export default function HomeScreen() {
             //crear workout con fecha de hoy y nombre generico
             const today = new Date().toISOString().split('T')[0];//"2026-08-06"
             const workout = await workoutService.createWorkout('Entrenamiento', today);
+            console.log('workout creado, ejercicios:', workout.exercises?.length || 0);
 
             //guardar draft el local
             await workoutStorage.create(workout);
+            console.log('draft guardado');
 
             //activar le modal flotante
             startWorkout(workout);
 
-            //navegar a la pantalla de detalle
-            (navigation as any).navigate('WorkoutDetail', { workoutId: workout.id, isNew: true });
         } catch (error) {
             console.log('Error al crear entrenamiento:', Error);
             

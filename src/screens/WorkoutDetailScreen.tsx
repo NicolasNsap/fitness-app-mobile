@@ -1,14 +1,19 @@
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, Modal, TextInput} from "react-native";
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, Modal, TextInput, ScrollView} from "react-native";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigation, useFocusEffect } from "@react-navigation/native";
 import { exerciseService, setService, workoutService } from "../services/api";
 import { useTheme } from "../theme/ThemeContext";
 import ExercisesScreen from "./ExercisesScreen";
+import { useWorkout } from "../context/WorkoutContext";
+import { workoutStorage } from "../services/workoutStorage";
 
 //{ route } recibe los parametros de navegacion
 export default function WorkoutDetailScreen({ route }: any) {
     const {theme} = useTheme();
     const styles = createStyles(theme);
+
+    const {startWorkout} = useWorkout();
+    const navigation = useNavigation();
     
     //ESTADOS DEL ENTRENAMIENTO
     //workoutId es el id  del workout que tocamos
@@ -50,9 +55,6 @@ export default function WorkoutDetailScreen({ route }: any) {
     //estados para selecionar ejercicios del modal de catalogo de ejercicios, IDs de los ejercicios que el usuario marco
     const [selectedExercises, setSelectedExercises] = useState<string[]>([]);
 
-
-
-    const navigation = useNavigation();
 
     //corre cada vez que la pantalla aparece en pantalla
     useFocusEffect(
@@ -364,28 +366,7 @@ export default function WorkoutDetailScreen({ route }: any) {
     };
 
     
-
-
-   
-
-    //mientras espera datos del backend
-    if (loading) {
-        return (
-            <View style={styles.container}>
-                <ActivityIndicator size="large" />
-            </View>
-        );
-    };
-    //el backend no devolvio datos
-    if (!workout) {
-        return (
-            <View style={styles.container}>
-                <Text>No se encontro el workout</Text>
-            </View>
-        );
-    };
-
-    //FUNCION PARA FORMATEAR FECHA
+        //FUNCION PARA FORMATEAR FECHA
     const formatDate = (dateString: string) => {
         const date = new Date(dateString + 'T00:00:00');
         const today = new Date();
@@ -404,6 +385,171 @@ export default function WorkoutDetailScreen({ route }: any) {
         }
         return `${dayName} ${dayNumber} ${monthName}`;
     };
+
+    //funcion para repetir entrenamiento
+        const handleRepeatWorkout = async () => {
+        try {
+            //crear un nuevo workout en backend
+            const today = new Date().toISOString().split('T')[0];
+            const newWorkout = await workoutService.createWorkout(workout.name, today);
+
+            //copiar ejercicios con sus sets(sin marcar commo completados)
+            const copiedExercises = workout.exercises?.map((exercise: any) => ({
+                id: `${exercise.exerciseId || exercise.id}-${Date.now()}-${Math.random().toString(36).substring(2, 15)}`,
+                exerciseId: exercise.exerciseId || exercise.id,
+                exerciseName: exercise.exerciseName || exercise.name,
+                muscleGroup: exercise.muscleGroup || '',
+                notes: '',
+                sets: exercise.sets?.map((set: any, index: number) => ({
+                    id: `${exercise.exerciseId || exercise.id}-set-${index + 1}`,
+                    setNumber: index + 1,
+                    weight: set.weight || 0,
+                    reps: set.reps || 0,
+                    restSeconds: set.restSeconds || 120,
+                    completed: false //no completados
+                })) || []
+            })) || [];
+
+            //agregar ejercicios al nuevo workout
+            const workoutWithExercises = {
+                ...newWorkout,
+                exercises: copiedExercises
+            };
+
+            //guardar el draft
+            await workoutStorage.create(workoutWithExercises);
+
+            //iniciar workout y volver al home
+            startWorkout(workoutWithExercises);
+            navigation.goBack();
+        } catch (error) {
+            console.log('error al repetir entrenamiento', error);
+            Alert.alert('Error', 'no se puede repetir el entrenamiento')
+            
+        }
+    }
+
+    //mientras espera datos del backend
+    if (loading) {
+        return (
+            <View style={styles.container}>
+                <ActivityIndicator size="large" />
+            </View>
+        );
+    };
+    //el backend no devolvio datos
+    if (!workout) {
+        return (
+            <View style={styles.container}>
+                <Text>No se encontro el workout</Text>
+            </View>
+        );
+    };
+
+    //vista de solo lectura (historial)
+    //si isNew es falso quiere decir que es un entrenamiento del historial(ya terminado)
+    if (!isNew) {
+        console.log('workout.exercises:', JSON.stringify(workout.exercises, null, 2));
+        //calcular series por grupo muscular
+        //objeto vacio que funcionara como diccionario
+        const seriesByMuscle: {[key: string]: number} = {};
+        workout.exercises?.forEach((exercise: any) => {
+            const muscle = exercise.muscleGroup || 'Otro';
+            const setsCount = exercise.sets?.length || 0;
+            seriesByMuscle[muscle] = (seriesByMuscle[muscle] || 0) + setsCount; 
+        });
+
+        //calcular durancion en minutos
+        const durationMin = workout.durationSeconds
+            ? Math.round(workout.durationSeconds / 60)
+            : null;
+        return (
+            //contenedor principal
+            <View style={[styles.container, { backgroundColor: theme.background}]}>
+                <ScrollView style={{flex: 1}}>
+                    {/* header */}
+                    {/*muestra el nombre del workout y la fecha*/}
+                    <View style={{paddingHorizontal: 20, paddingTop: 20}}>
+                        <Text style={[styles.title, { color: theme.textPrimary}]}>{workout.name}</Text>
+                        <Text style={{ color: theme.textSecondary, marginTop: 5 }}>{formatDate(workout.date)}{durationMin ? ` · ${durationMin} min` : ''}</Text>
+                    </View>
+
+                    {/* lista de ejercicios */}
+                    {/*chips de musculos*/}
+
+                    <View style={{
+                        flexDirection: 'row',
+                        flexWrap: 'wrap',
+                        paddingHorizontal: 20,
+                        marginTop: 15,
+                        gap: 8
+                    }}>
+
+                        {Object.entries(seriesByMuscle).map(([muscle, count]) => (
+                            <View key={muscle} style={{
+                                backgroundColor: theme.primary + '20',
+                                paddingHorizontal: 12,
+                                paddingVertical: 6,
+                                borderRadius: 15,
+                            }}>
+                                <Text style={{ color: theme.primary, fontWeight: '600'}}>
+                                    {muscle} {count}
+                                </Text>
+                            </View>
+                        ))}
+                    </View>
+
+                    {/*lista de ejercicios*/}
+                    {workout.exercises?.map((exercise: any) => (
+                        <View key={exercise.id} style={{paddingHorizontal: 20, marginTop: 20}}>
+                            <Text style={{
+                                color: theme.textPrimary,
+                                fontWeight: 'bold',
+                                fontSize: 16,
+                                marginBottom: 8
+                            }}>
+                                {exercise.exerciseName || exercise.name}
+                            </Text>
+
+                            {exercise.sets?.map((set: any, index: number) => (
+                                <View key={index} style={{
+                                    flexDirection: 'row',
+                                    paddingVertical: 4
+                                }}>
+                                    <Text style={{color: theme.textPrimary, width: 25}}>
+                                        {set.setNumber}
+                                    </Text>
+                                    <Text style={{color:theme.textPrimary}}>
+                                        {set.weight} kg x {set.reps}
+                                    </Text>
+                                </View>
+                            ))}
+                        </View>
+                    ))}
+
+                    {/*espaciado inferior*/}
+                    <View style={{ height: 100}}/>
+                </ScrollView>
+
+                {/*boton repetir*/}
+                <TouchableOpacity 
+                    style={{
+                        backgroundColor: theme.primary,
+                        marginHorizontal: 20,
+                        marginBottom: 30,
+                        paddingVertical: 15,
+                        borderRadius: 10,
+                        alignItems: 'center'
+                    }} 
+                    onPress={handleRepeatWorkout}>
+                    <Text style={{color: 'white', fontWeight: 'bold', fontSize: 18}}>repetir</Text>
+                </TouchableOpacity>
+
+            </View>
+        )
+    }
+
+
 
     //FUNCIONES PARA FORMATO DEL TIEMPO DE DESCANSO
 
@@ -429,6 +575,8 @@ export default function WorkoutDetailScreen({ route }: any) {
         const secs = parseInt(numbers.slice(-2));
         return (mins * 60) + secs;
     }
+
+
 
     return (
         <View style={styles.container}>
@@ -499,11 +647,13 @@ export default function WorkoutDetailScreen({ route }: any) {
                                 <Text style={styles.exerciseName}>{exercise.exerciseName}</Text>
 
                                 {/*boton para eliminar ejercicios */}
-                                <TouchableOpacity 
-                                    onPress={() => handleDeleteExercise(exercise.id, exercise.exerciseName)}
-                                >
-                                    <Text style={styles.deleteButton}>x</Text>
-                                </TouchableOpacity>
+                                {isNew && (
+                                    <TouchableOpacity 
+                                        onPress={() => handleDeleteExercise(exercise.id, exercise.exerciseName)}
+                                    >
+                                        <Text style={styles.deleteButton}>x</Text>
+                                    </TouchableOpacity>
+                                )}
                             </View>
 
                             {/* encabezado de las columnas */}
@@ -523,9 +673,7 @@ export default function WorkoutDetailScreen({ route }: any) {
                                         <Text style={styles.setNumberBox}>{set.setNumber}</Text>
 
                                         {/*edicion inline peso */}
-                                        {set.completed ? (
-                                            <Text style={styles.setTextCompleted}>{set.weight}</Text>
-                                        ) : (
+                                        {isNew || !set.completed ? (
                                             <TextInput
                                                 style={styles.setInputInline}
                                                 defaultValue={set.weight.toString()}
@@ -533,12 +681,13 @@ export default function WorkoutDetailScreen({ route }: any) {
                                                 placeholder=""
                                                 onEndEditing={(e) => handleSaveWeight(set, e.nativeEvent.text)}
                                             />
+
+                                        ) : (
+                                            <Text style={styles.setTextCompleted}>{set.weight}</Text>
                                         )}
                                         
                                         {/*edicion inline reps */}
-                                        {set.completed ? (
-                                            <Text style={styles.setTextCompleted}>{set.reps}</Text>
-                                        ) : (
+                                        {isNew || !set.completed ? (
                                             <TextInput
                                                 style={styles.setInputInline}
                                                 defaultValue={set.reps.toString()}
@@ -546,17 +695,21 @@ export default function WorkoutDetailScreen({ route }: any) {
                                                 placeholder=""
                                                 onEndEditing={(e) => handleSaveReps(set, e.nativeEvent.text)}
                                             />
+                                        ) : (
+                                            <Text style={styles.setTextCompleted}>{set.reps}</Text>
                                         )}
                                         
 
                                         {/* checkbox para marcar serie como completada */}
-                                        <TouchableOpacity
-                                            style={[styles.checkboxSet, set.completed && styles.checkboxSetCompleted]} 
-                                            onPress={() => handleToggleCompleted(set)}
-                                        >
-                                            <Text style={[styles.checkboxSetText, !set.completed && styles.checkboxSetTextIncomplete]}>✓</Text>
+                                        {isNew && (
+                                            <TouchableOpacity
+                                                style={[styles.checkboxSet, set.completed && styles.checkboxSetCompleted]} 
+                                                onPress={() => handleToggleCompleted(set)}
+                                            >
+                                                <Text style={[styles.checkboxSetText, !set.completed && styles.checkboxSetTextIncomplete]}>✓</Text>
 
-                                        </TouchableOpacity>
+                                            </TouchableOpacity>
+                                        )}
                                     </View>
 
                                     {/*editando tiempo de descanso */}
@@ -593,16 +746,20 @@ export default function WorkoutDetailScreen({ route }: any) {
 
                                 </View>
                             ))}
-                            <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
-                                <Text style={styles.addSetButtonText}>agregar serie</Text>
-                            </TouchableOpacity>
+                            {isNew && (
+                                <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
+                                    <Text style={styles.addSetButtonText}>agregar serie</Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
                     )}
                 />
             )}
-            <TouchableOpacity style={styles.deleteWorkoutButton} onPress={() => handleDeleteWorkout(workoutId, workout.name)}>
-                <Text style={styles.buttonText}>Eliminar entrenamiento</Text>
-            </TouchableOpacity>
+            {isNew &&(
+                <TouchableOpacity style={styles.deleteWorkoutButton} onPress={() => handleDeleteWorkout(workoutId, workout.name)}>
+                    <Text style={styles.buttonText}>Eliminar entrenamiento</Text>
+                </TouchableOpacity>
+            )}
 
             {/* modal que muestra el catalogo de ejercicios para seleccionar*/}
             <Modal visible={addExerciseModal} transparent={true} animationType="slide">
@@ -634,9 +791,13 @@ export default function WorkoutDetailScreen({ route }: any) {
                             <TouchableOpacity style={styles.cancelButton} onPress={handleCancelExercisesModal}>
                                 <Text style={styles.cancelButtonText}>Cancelar</Text>
                             </TouchableOpacity>
-                            <TouchableOpacity style={styles.saveButton} onPress={handleAddExercisesModal}>
-                                <Text style={styles.saveButtonText}>Agregar ({selectedExercises.length})</Text>
-                            </TouchableOpacity>
+                            {isNew && (
+                                <TouchableOpacity style={styles.saveButton} onPress={handleAddExercisesModal}>
+                            
+                                    <Text style={styles.saveButtonText}>Agregar ({selectedExercises.length})</Text>
+                            
+                                </TouchableOpacity>
+                            )}
                         </View>
 
                     </View>

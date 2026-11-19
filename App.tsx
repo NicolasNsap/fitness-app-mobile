@@ -21,6 +21,7 @@ import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
 import { WorkoutProvider } from "./src/context/WorkoutContext";
 //import componente WorkoutModal
 import WorkoutModal from "./src/components/WorkoutModal";
+import Toast from "react-native-toast-message";
 
 const Stack = createNativeStackNavigator();
 //Stack.Navigator define un "stack" de pantallas (como una pila de cartas)
@@ -44,6 +45,8 @@ function MainTabs() {
         tabBarStyle: {
           backgroundColor: '#0D1117',
           borderTopColor: '#30363D',
+          padding: 20,
+          height: 60,
         },
         tabBarActiveTintColor: '#4A9EFF',
         tabBarInactiveTintColor: '#8B949E',
@@ -78,6 +81,7 @@ function MainTabs() {
   )
 }
 export default function App(){
+
   return (
     //todas las pantallas estaran  dentro del ThemeProvider pueden usar useTheme() 
     <ThemeProvider>
@@ -121,6 +125,7 @@ export default function App(){
             />
           </Stack.Navigator>
           <WorkoutModal/>
+          <Toast />
         </NavigationContainer>
         
       </WorkoutProvider>  

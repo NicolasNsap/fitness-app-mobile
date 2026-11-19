@@ -7,6 +7,7 @@ import { workoutService } from "../services/api";
 import { setService } from "../services/api";
 import { exerciseService } from "../services/api";
 import { workoutStorage } from "../services/workoutStorage";
+import Toast from "react-native-toast-message";
 
 
 //cracion del componente
@@ -139,7 +140,13 @@ export default function WorkoutModal() {
         }
         //si hay timer activo y llego a 0 descando terminado desactiva el timer
         if (isWorkoutActive && activeTimerSetId && timerSeconds === 0) {
-            Alert.alert('¡Descanso terminado!', 'Es hora del siguiente set')
+            Toast.show({
+                type: 'success',
+                text1: '¡Descanso terminado!',
+                visibilityTime: 3000,
+                position: 'top',
+                topOffset: 350
+            });
             //desactivar timer
             setActiveTimerSetId(null);
         }

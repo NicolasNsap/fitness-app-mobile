@@ -8,7 +8,7 @@ import { setService } from "../services/api";
 import { exerciseService } from "../services/api";
 import { workoutStorage } from "../services/workoutStorage";
 import Toast from "react-native-toast-message";
-import  {Swipeable}  from 'react-native-gesture-handler';
+import  ReanimatedSwipeable  from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Audio } from "expo-av";
 
 //cracion del componente
@@ -104,7 +104,7 @@ export default function WorkoutModal() {
         }
     }, [addExerciseModal]);
 
-
+    //
     useEffect(() => {
         if (!isMinimized && activeWorkout?.id) {
             loadWorkout();
@@ -188,6 +188,7 @@ export default function WorkoutModal() {
         //observar  estos valores para ejecutar el useEffect
     }, [activeTimerSetId, timerSeconds, isWorkoutActive]);
 
+
     //si no hay entrenamiento activo, no mostrar nada
     if (!isWorkoutActive){
         return null;
@@ -237,6 +238,8 @@ export default function WorkoutModal() {
             Alert.alert('Error', 'No se pudo completar el entrenamiento');
         }
     };
+
+    
 
     const formatTime = (totalSeconds: number) => {
         const mins = Math.floor(totalSeconds / 60);
@@ -655,19 +658,29 @@ export default function WorkoutModal() {
 
     //funcione para editar el tiempo de descando
     const handleEditRest = (set: any) => {
+        console.log('editando set:', set.id);
         //guardar el id del set que vamos a editar
         setEditingRestSetId(set.id);
+        console.log('editingRestSetId actualizado')
         //convertir segundos a formato (ejemplo  120 -> 200)
         const mins = Math.floor((set.restSeconds || 0) / 60);
         const secs = (set.restSeconds || 0) % 60;
         const formatted = mins > 0 ? `${mins}${secs.toString().padStart(2, '0')}` : secs.toString(); 
 
         setEditRestValue(formatted);
+        console.log('editrestvalue:', formatted);
 
     };
 
     //funcion para guardar el timpo seteado por el uaurio
     const handleSaveRest = async (exerciseId: string, set: any) => {
+        console.log('handleSaveRest llamado para set:', set.id);
+        //si ya no estamos editando este set, no hacer nada
+        if (editingRestSetId !== set.id) {
+            console.log('ignorando save, ya no editando este set');
+            return;
+        }
+        console.log('handleSaveRest llamado para set:', set.id);
         try {
             const restSeconds = restInputToSeconds(editRestValue)
             
@@ -706,51 +719,38 @@ export default function WorkoutModal() {
         <View style={isMinimized ? styles.containerMinimized : styles.containerExpanded}>
             {/* condicional ternario para verificar si la ventana esta minimizada a no */}
             {isMinimized ? (
-                //vista minimizada
                 <TouchableOpacity style={styles.minimizedBar} onPress={toggleMinimize}>
-                    <Text style={styles.title}>{ activeWorkout.name}</Text>
-                    <Text style={styles.timer}>{formatTime(workoutSeconds)}</Text>
+                    <View style={styles.minimizedContent}>
+                        <Text style={styles.minimizedName}>{activeWorkout.name}</Text>
+                        {/* timer centrado*/}
+                        <Text style={styles.minimizedTimer}>{formatTime(workoutSeconds)}</Text>
+                    </View>
                 </TouchableOpacity>
+                                
             ) : (
                 //vista expandida
                 <View style={styles.expandedModal}>
-                    {/* rayita para minimizar */}
-                    <TouchableOpacity onPress={toggleMinimize}>
-                        <View style={styles.dragIndicator}/>
-                    </TouchableOpacity>
+                    {/* barra superior fija */}
+                    <View style={styles.fixedHeader}>
+                        {/* boton minimizar */}
+                        <TouchableOpacity style={styles.headerButton} onPress={toggleMinimize}>
+                            <Text style={styles.headerIcon}>^</Text>
+                        </TouchableOpacity>
 
-                    <View style={styles.header}>
-                        <View>
-                            {/* editar el nombre del entrenamiento*/}
-                            {editingWorkoutName ? (
-                                <TextInput
-                                    style={styles.title}
-                                    value={inlineWorkoutName}
-                                    onChangeText={setInlineWorkoutName}
-                                    autoFocus={true}
-                                    onBlur={handleSaveInlineName}
-                                />
-                            ) : (
-
-                                <TouchableOpacity onPress={handleStartEditName}>
-                                    <Text style={styles.title}>{workout?.name || activeWorkout.name }</Text>
-                                </TouchableOpacity>
-                            )}
-
-                            <Text style={styles.timerText}>
-                                ⏱️ {Math.floor(workoutSeconds / 3600)}:{(Math.floor(workoutSeconds / 60) % 60).toString().padStart(2, '0')}:{(workoutSeconds % 60).toString().padStart(2, '0')}
-                            </Text>
-
-                        </View>
+                        {/* timer centrado */}    
+                        <Text style={styles.headerTimer}>
+                            ⏱️ {Math.floor(workoutSeconds / 3600)}:{(Math.floor(workoutSeconds / 60) % 60).toString().padStart(2, '0')}:{(workoutSeconds % 60).toString().padStart(2, '0')}
+                        </Text>                      
 
                         {/* boton para terminar entrenamiento */}
-                        <TouchableOpacity style={styles.completeButton} onPress={handleCompleteWorkout}>
-                            <Text style={styles.completeButtonText}>terminar</Text>
+                        <TouchableOpacity style={styles.headerFinishButton} onPress={handleCompleteWorkout}>
+                            <Text style={styles.headerFinishText}>TERMINAR</Text>
                         </TouchableOpacity>
                         
-                    </View>
-                    <Text style={styles.date}>{workout?.date ? formatDate(workout.date) : ''}</Text>
-
+                    
+                    {/*<Text style={styles.date}>{workout?.date ? formatDate(workout.date) : ''}</Text>*/}
+                </View>
+                    {/*CONTENIDO QUE ESCROLEA*/}
                     {/* agregar ejecicios al entrenamiento */}
                     {loading ? (
                         <Text style={styles.loadingText}>Cargando...</Text>
@@ -762,6 +762,28 @@ export default function WorkoutModal() {
                                     <Text style={styles.empty}>No hay ejercicios aún</Text>
                                 ) : (
                                     <FlatList
+                                        keyboardShouldPersistTaps="handled"
+                                        removeClippedSubviews={false}
+                                        ListHeaderComponent={() => (
+                                            <View style={styles.scrollHeader}>
+                                                {/*nombre editable*/}
+                                                {editingWorkoutName ? (
+                                                    <TextInput
+                                                        style={styles.title}
+                                                        value={inlineWorkoutName}
+                                                        onChangeText={setInlineWorkoutName}
+                                                        autoFocus={true}
+                                                        onBlur={handleSaveInlineName}
+                                                    />
+                                                ):(
+                                                    <TouchableOpacity onPress={handleStartEditName}>
+                                                        <Text style={styles.title}>{workout?.name || activeWorkout.name}</Text>
+                                                    </TouchableOpacity>
+                                                )}
+                                                <Text style={styles.date}>{workout?.date ? formatDate(workout.date) : ''}</Text>
+
+                                            </View>
+                                        )}
                                         //los datos (array de ejercicios)
                                         data={workout.exercises}
                                         //ID unico de cada uno de los datos en este caso de los ejercicios
@@ -793,7 +815,8 @@ export default function WorkoutModal() {
                                             {/* ---------SETS--------*/}
                                             {/* se recorre cada uno de los elementos(sets) del array y se retorna en la ui */}
                                             {exercise.sets?.map((set: any, index: number) => (
-                                                <Swipeable
+                                                <ReanimatedSwipeable
+                                                    key={set.id}
                                                     renderRightActions={() => (
                                                         <TouchableOpacity
                                                         style={{backgroundColor: 'red', justifyContent: 'center', paddingHorizontal: 20}} onPress={() => handleDeleteSet(exercise.id, set.id)}>
@@ -802,9 +825,9 @@ export default function WorkoutModal() {
                                                     )}
                                                 >
                                                     {/* <View key={index} style={[styles.setContainer, set.completed && styles.setRowCompleted]}> */}
-                                                    <View key={index} style={[styles.setContainer, set.completed && styles.setRowComleted]}>
+                                                    <View  style={[styles.setContainer, set.completed && styles.setRowComleted]}>
                                                         {/* fila del set: numero, peso, resps, checkbox */}
-                                                        <View key={index} style={styles.setRow}>
+                                                        <View  style={styles.setRow}>
                                                             {/* numero de serie */}
                                                             <Text style={styles.setNumberBox}>{set.setNumber}</Text>
                                                 
@@ -813,6 +836,7 @@ export default function WorkoutModal() {
                                                                 <Text style={styles.setTextCompleted}>{set.weight}</Text>
                                                             ) : (
                                                                 <TextInput
+                                                                    selectTextOnFocus={true}
                                                                     style={styles.setInputInline}
                                                                     defaultValue={set.weight.toString()}
                                                                     keyboardType="numeric"
@@ -825,6 +849,7 @@ export default function WorkoutModal() {
                                                                 <Text style={styles.setTextCompleted}>{set.reps}</Text>
                                                             ) : (
                                                                 <TextInput
+                                                                    selectTextOnFocus={true}
                                                                     style={styles.setInputInline}
                                                                     defaultValue={set.reps.toString()}
                                                                     keyboardType="numeric"
@@ -849,14 +874,23 @@ export default function WorkoutModal() {
                                                                 <View style={styles.restLine}/>
                                                                 {/* input editable */}
                                                                 <TextInput
+                                                                    selectTextOnFocus={true}
                                                                     style={styles.restInput}
-                                                                    value={editRestValue}
-                                                                    onChangeText={setEditRestValue}
+                                                                    value={formatRestInput(editRestValue)}
+                                                                    onChangeText={(text) => {
+                                                                        let numbers = text.replace(/\D/g, '');
+                                                                        //si hay mas de 4 figitos, tomar los ultimos 4
+                                                                        if (numbers.length > 4) {
+                                                                            numbers = numbers.slice(-4);
+                                                                        }
+                                                                        setEditRestValue(numbers);
+                                                                    }}
                                                                     keyboardType="numeric"
                                                                     //teclado aparece automaticamente                                            
                                                                     autoFocus={true}
                                                                     //guardar cuando el usuario sale del input
                                                                     onBlur={() => handleSaveRest(exercise.id, set)}
+                                                                        
                                                                 />
                                                                 <View style={styles.restLine}/>
                                                             </View>
@@ -874,7 +908,7 @@ export default function WorkoutModal() {
                                                             </TouchableOpacity>
                                                         )}  
                                                     </View>
-                                                </Swipeable>
+                                                </ReanimatedSwipeable>
                                             ))}
                                             <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
                                                 <Text style={styles.addSetButtonText}>agregar serie</Text>
@@ -949,6 +983,13 @@ const createStyles = (theme: any) => StyleSheet.create({
         backgroundColor: theme.cardBackground,
         borderRadius: 15,
     },
+    minimizedTouchArea: {
+        flex:1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingRight: 20,
+    },
     containerExpanded: {
         position: 'absolute',
         top: 45,
@@ -958,24 +999,60 @@ const createStyles = (theme: any) => StyleSheet.create({
         backgroundColor: theme.cardBackground,
     },
     minimizedBar: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
+        padding: 12,
+        backgroundColor: theme.cardBackground,
+        borderRadius: 15,
+    },
+    minimizedContent: {
         alignItems: 'center',
-        padding: 15,
+    },
+    minimizedName: {
+        color: theme.textPrimary,
+    },
+    minimizedTimer: {
+        color: theme.textPrimary,
+        fontSize: 14,
+        marginTop: 4,
     },
     expandedModal: {
         height: '100%',
         padding: 20,
     },
-    dragIndicator: {
-        //rayita blanca centrada
-        width: 40,
-        height: 5,
-        backgroundColor: theme.textPrimary,
-        borderRadius: 3,
-        alignSelf: 'center',
-        marginVertical: 10,
+    fixedHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 15,
+        paddingVertical: 12,
+        borderBottomWidth: 1,
+        borderBottomColor: '#333',
     },
+    headerButton: {
+        padding: 8,
+    },
+    headerIcon: {
+        color: '#fff',
+        fontSize: 20,
+    },
+    headerTimer: {
+        color: '#fff',
+        fontSize: 18,
+        fontWeight: 'bold',
+    },
+    headerFinishButton: {
+        paddingHorizontal: 12,
+        paddingVertical: 6,
+    },
+    headerFinishText: {
+        color: '#4dabf7',
+        fontSize: 14,
+        fontWeight: 'bold',
+    },
+    scrollHeader: {
+        paddingHorizontal: 15,
+        paddingVertical: 10,
+    },
+
     title: {
         fontSize: 20,
         fontWeight: 'bold',
@@ -1216,6 +1293,7 @@ const createStyles = (theme: any) => StyleSheet.create({
         alignItems: 'center',
     },
     restInput: {
+        color: '#fff',
         borderWidth: 1,
         borderColor: '#007AFF',
         borderRadius: 4,
@@ -1416,6 +1494,9 @@ const createStyles = (theme: any) => StyleSheet.create({
     restText: {
         color: theme.textPrimary,
     },
+    restSeconsd: {
+        color: theme.textPrimary,
+    }
  
     
 

@@ -4,7 +4,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 //const API_URL = 'https://fitness-app-backend-production-5506.up.railway.app/api';
 
 //url backend en local
-const API_URL = 'http://192.168.1.15:8080/api';
+const API_URL = 'http://192.168.1.16:8080/api';
 
 //objeto que contendra funciones relacionadas con autenthicacion
 export const authService = {

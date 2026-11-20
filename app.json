@@ -1,5 +1,6 @@
 {
   "expo": {
+    "newArchEnabled": true,
     "name": "fitness-app-mobile",
     "slug": "fitness-app-mobile",
     "version": "1.0.0",

@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, StyleSheet, FlatList, TextInput, Alert, ScrollView, Modal } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet, FlatList, TextInput, Alert, ScrollView, Modal, Vibration } from "react-native";
 //importar useWorkout para acceder a los datos desde un componente
 import { useWorkout } from "../context/WorkoutContext";
 import { useTheme } from "../theme/ThemeContext";
@@ -9,6 +9,7 @@ import { exerciseService } from "../services/api";
 import { workoutStorage } from "../services/workoutStorage";
 import Toast from "react-native-toast-message";
 import  {Swipeable}  from 'react-native-gesture-handler';
+import { Audio } from "expo-av";
 
 //cracion del componente
 export default function WorkoutModal() {
@@ -128,6 +129,12 @@ export default function WorkoutModal() {
     //useEffect para cuenta atras del timer de descando
     //cuando el estado del set cambia se activa el useEffect
     useEffect(() => {
+        //vibracion cuenta regresiva
+        if (isWorkoutActive && activeTimerSetId && timerSeconds <= 3 && timerSeconds > 0) {
+            //vibracion
+            Vibration.vibrate(400);
+        }
+
         //si hay timer activo y quedan segundos
         if (activeTimerSetId && timerSeconds > 0) {
             //crear un intervalo que se ejecuta cada 1000ms(1 segundo)
@@ -138,8 +145,36 @@ export default function WorkoutModal() {
             //limpiar el intervalo cuando el efecto se re-ejecuta
             return () => clearInterval(interval);
         }
+        
+        
+
         //si hay timer activo y llego a 0 descando terminado desactiva el timer
-        if (isWorkoutActive && activeTimerSetId && timerSeconds === 0) {
+        //cuando llegue a 0 vibracion fuerte
+        if (isWorkoutActive && activeTimerSetId && timerSeconds === 0 ){
+            //vibracion larga y fuerte
+            Vibration.vibrate(800);
+
+            //sonido
+            const playSounds = async () => {
+                try {
+                    await Audio.setAudioModeAsync({
+                        playsInSilentModeIOS: true,
+                        playThroughEarpieceAndroid: true,
+                    });
+                    const { sound } = await Audio.Sound.createAsync(
+                        require('../../assets/sounds/bell.mp3')
+                    );
+
+                    await sound.setVolumeAsync(1.0);
+                    await sound.playAsync();
+                    
+                } catch (error) {
+                    console.log('Error playing sound:', error);
+                }             
+            };
+
+            playSounds();
+
             Toast.show({
                 type: 'success',
                 text1: '¡Descanso terminado!',

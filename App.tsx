@@ -22,6 +22,7 @@ import { WorkoutProvider } from "./src/context/WorkoutContext";
 //import componente WorkoutModal
 import WorkoutModal from "./src/components/WorkoutModal";
 import Toast from "react-native-toast-message";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 
 const Stack = createNativeStackNavigator();
 //Stack.Navigator define un "stack" de pantallas (como una pila de cartas)
@@ -83,52 +84,55 @@ function MainTabs() {
 export default function App(){
 
   return (
-    //todas las pantallas estaran  dentro del ThemeProvider pueden usar useTheme() 
-    <ThemeProvider>
-      <WorkoutProvider>
-        <NavigationContainer>
-          <Stack.Navigator initialRouteName="Login">
-            <Stack.Screen
-              name="Login"
-              component={LoginScreen}
-              options={{ headerShown: false}}
-            />
-            <Stack.Screen
-              name="Register"
-              component={RegisterScreen}
-              options={{ headerShown: false}}
-            />
-            <Stack.Screen
-              name="MainTabs"
-              component={MainTabs}
-              options={{ headerShown: false}}//tabNavigator ya tiene su propio header
-            />
-            <Stack.Screen
-              name="CreateWorkout"
-              component={CreateWorkoutScreen}
-              options={{ title: 'Nuevo Entrenaiento'}}
-            />
-            <Stack.Screen
-              name="WorkoutDetail"
-              component={WorkoutDetailScreen}
-              options={{title: 'Detalle'}}
-            />
-            <Stack.Screen
-              name="AddExercise"
-              component={AddExerciseScreen}
-              options={{ title: 'Agregar Ejercicio'}}
-            />
-            <Stack.Screen
-              name="AddSets"
-              component={AddSetsScreen}
-              options={{title: 'Agregar Sets'}}
-            />
-          </Stack.Navigator>
-          <WorkoutModal/>
-          <Toast />
-        </NavigationContainer>
-        
-      </WorkoutProvider>  
-    </ThemeProvider>  
+    //envolvemos la app en GestureHandlerRootView que es el detector de gestos 
+    <GestureHandlerRootView style={{ flex: 1}}>
+      {/*todas las pantallas estaran  dentro del ThemeProvider pueden usar useTheme()*/} 
+      <ThemeProvider>
+        <WorkoutProvider>
+          <NavigationContainer>
+            <Stack.Navigator initialRouteName="Login">
+              <Stack.Screen
+                name="Login"
+                component={LoginScreen}
+                options={{ headerShown: false}}
+              />
+              <Stack.Screen
+                name="Register"
+                component={RegisterScreen}
+                options={{ headerShown: false}}
+              />
+              <Stack.Screen
+                name="MainTabs"
+                component={MainTabs}
+                options={{ headerShown: false}}//tabNavigator ya tiene su propio header
+              />
+              <Stack.Screen
+                name="CreateWorkout"
+                component={CreateWorkoutScreen}
+                options={{ title: 'Nuevo Entrenaiento'}}
+              />
+              <Stack.Screen
+                name="WorkoutDetail"
+                component={WorkoutDetailScreen}
+                options={{title: 'Detalle'}}
+              />
+              <Stack.Screen
+                name="AddExercise"
+                component={AddExerciseScreen}
+                options={{ title: 'Agregar Ejercicio'}}
+              />
+              <Stack.Screen
+                name="AddSets"
+                component={AddSetsScreen}
+                options={{title: 'Agregar Sets'}}
+              />
+            </Stack.Navigator>
+            <WorkoutModal/>
+            <Toast />
+          </NavigationContainer>
+
+        </WorkoutProvider>  
+      </ThemeProvider> 
+    </GestureHandlerRootView> 
   )
 }

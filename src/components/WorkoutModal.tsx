@@ -8,7 +8,7 @@ import { setService } from "../services/api";
 import { exerciseService } from "../services/api";
 import { workoutStorage } from "../services/workoutStorage";
 import Toast from "react-native-toast-message";
-
+import  {Swipeable}  from 'react-native-gesture-handler';
 
 //cracion del componente
 export default function WorkoutModal() {
@@ -492,6 +492,39 @@ export default function WorkoutModal() {
         }
     };
 
+    //funcion para eliminar un set(serie de la rutina)
+    const handleDeleteSet = async (exerciseId: string, setId: string) => {
+        try {
+            const updatedWorkout = {
+                //copiamos el entrenamiento
+                ...workout,
+                //obtenemos los cada ejercicio con .map para transformar elemento
+                exercises: workout.exercises.map((exercise: any) => {
+                    //sino es el ejercicio que buscamos, dejarlo igual
+                    if (exercise.id !== exerciseId) return exercise;
+
+                    //si es el ejercicio, filtrar y renumerar sus sets
+                    const filteredSets = exercise.sets
+                        //se filtra el set
+                        .filter((set: any) => set.id !== setId)
+                        //se transforma el set, osea se reenumeran
+                        .map((set: any, index: number) => ({
+                            ...set,
+                            setNumber: index + 1
+                        }));
+                    return { ...exercise, sets: filteredSets};
+                })
+            };
+            setWorkout(updatedWorkout);
+            await workoutStorage.update(updatedWorkout);
+        } catch (error) {
+            console.log('Error:', error);
+            Alert.alert('Error', 'no se pudo eliminar el set');
+            
+        }
+    };
+
+
      //funcion para iniciar timer al marcar
     const handleToggleCompleted = async (exerciseId: string, set: any) => {
         try {
@@ -721,81 +754,92 @@ export default function WorkoutModal() {
                                                 <Text style={[styles.setHeaderText, styles.setHeaderRep]}>Rep.</Text>
                                                 <Text style={[styles.setHeaderText, styles.setHeaderCheck]}>✓</Text>
                                             </View>
+
+                                            {/* ---------SETS--------*/}
                                             {/* se recorre cada uno de los elementos(sets) del array y se retorna en la ui */}
                                             {exercise.sets?.map((set: any, index: number) => (
-                                                //{/* <View key={index} style={[styles.setContainer, set.completed && styles.setRowCompleted]}> */}
-                                                <View key={index} style={[styles.setContainer, set.completed && styles.setRowComleted]}>
-                                                    {/* fila del set: numero, peso, resps, checkbox */}
-                                                    <View key={index} style={styles.setRow}>
-                                                        {/* numero de serie */}
-                                                        <Text style={styles.setNumberBox}>{set.setNumber}</Text>
-                                            
-                                                        {/*edicion inline peso */}
-                                                        {set.completed ? (
-                                                            <Text style={styles.setTextCompleted}>{set.weight}</Text>
-                                                        ) : (
-                                                            <TextInput
-                                                                style={styles.setInputInline}
-                                                                defaultValue={set.weight.toString()}
-                                                                keyboardType="numeric"
-                                                                placeholder=""
-                                                                onEndEditing={(e) => handleSaveWeight(exercise.id, set.id, e.nativeEvent.text)}
-                                                            />
-                                                        )}  
-                                                        {/*edicion inline reps */}
-                                                        {set.completed ? (
-                                                            <Text style={styles.setTextCompleted}>{set.reps}</Text>
-                                                        ) : (
-                                                            <TextInput
-                                                                style={styles.setInputInline}
-                                                                defaultValue={set.reps.toString()}
-                                                                keyboardType="numeric"
-                                                                placeholder=""
-                                                                onEndEditing={(e) => handleSaveReps(exercise.id, set.id, e.nativeEvent.text)}
-                                                            />
-                                                        )}  
-                                                        {/* checkbox para marcar serie como completada */}
+                                                <Swipeable
+                                                    renderRightActions={() => (
                                                         <TouchableOpacity
-                                                            style={[styles.checkboxSet, set.completed && styles.checkboxSetCompleted]} 
-                                                            onPress={() => handleToggleCompleted(exercise.id, set)}
-                                                        >
-                                                            <Text style={[styles.checkboxSetText, !set.completed && styles.checkboxSetTextIncomplete]}>✓</Text>
-                                                    
+                                                        style={{backgroundColor: 'red', justifyContent: 'center', paddingHorizontal: 20}} onPress={() => handleDeleteSet(exercise.id, set.id)}>
+                                                            <Text style={{color: 'white'}}>Eliminar</Text>
                                                         </TouchableOpacity>
-                                                    </View>
-                                                    
-                                                    {/*editando tiempo de descanso */}
-                                                    {editingRestSetId === set.id ? (
-                                                    
-                                                        <View style={styles.restEditRow}>
-                                                            <View style={styles.restLine}/>
-                                                            {/* input editable */}
-                                                            <TextInput
-                                                                style={styles.restInput}
-                                                                value={editRestValue}
-                                                                onChangeText={setEditRestValue}
-                                                                keyboardType="numeric"
-                                                                //teclado aparece automaticamente                                            
-                                                                autoFocus={true}
-                                                                //guardar cuando el usuario sale del input
-                                                                onBlur={() => handleSaveRest(exercise.id, set)}
-                                                            />
-                                                            <View style={styles.restLine}/>
+                                                    )}
+                                                >
+                                                    {/* <View key={index} style={[styles.setContainer, set.completed && styles.setRowCompleted]}> */}
+                                                    <View key={index} style={[styles.setContainer, set.completed && styles.setRowComleted]}>
+                                                        {/* fila del set: numero, peso, resps, checkbox */}
+                                                        <View key={index} style={styles.setRow}>
+                                                            {/* numero de serie */}
+                                                            <Text style={styles.setNumberBox}>{set.setNumber}</Text>
+                                                
+                                                            {/*edicion inline peso */}
+                                                            {set.completed ? (
+                                                                <Text style={styles.setTextCompleted}>{set.weight}</Text>
+                                                            ) : (
+                                                                <TextInput
+                                                                    style={styles.setInputInline}
+                                                                    defaultValue={set.weight.toString()}
+                                                                    keyboardType="numeric"
+                                                                    placeholder=""
+                                                                    onEndEditing={(e) => handleSaveWeight(exercise.id, set.id, e.nativeEvent.text)}
+                                                                />
+                                                            )}  
+                                                            {/*edicion inline reps */}
+                                                            {set.completed ? (
+                                                                <Text style={styles.setTextCompleted}>{set.reps}</Text>
+                                                            ) : (
+                                                                <TextInput
+                                                                    style={styles.setInputInline}
+                                                                    defaultValue={set.reps.toString()}
+                                                                    keyboardType="numeric"
+                                                                    placeholder=""
+                                                                    onEndEditing={(e) => handleSaveReps(exercise.id, set.id, e.nativeEvent.text)}
+                                                                />
+                                                            )}  
+                                                            {/* checkbox para marcar serie como completada */}
+                                                            <TouchableOpacity
+                                                                style={[styles.checkboxSet, set.completed && styles.checkboxSetCompleted]} 
+                                                                onPress={() => handleToggleCompleted(exercise.id, set)}
+                                                            >
+                                                                <Text style={[styles.checkboxSetText, !set.completed && styles.checkboxSetTextIncomplete]}>✓</Text>
+                                                        
+                                                            </TouchableOpacity>
                                                         </View>
-                                                    ) : (
-                                                        //texto con el timer
-                                                        <TouchableOpacity onPress={() => handleEditRest(set)} style={styles.restRow}>
-                                                            <View style={styles.restLine}/>
-                                                            <Text style={[styles.restText, activeTimerSetId === set.id && styles.activeTimer]}>
-                                                                {activeTimerSetId === set.id 
-                                                                    ? `⏱️ ${Math.floor(timerSeconds / 60)}:${(timerSeconds % 60).toString().padStart(2, '0')}`
-                                                                    : `${set.restSeconds ? `${Math.floor(set.restSeconds / 60)}:${(set.restSeconds % 60).toString().padStart(2, '0')}` : '0:00'}`
-                                                                }
-                                                            </Text>
-                                                            <View style={styles.restLine}/>
-                                                        </TouchableOpacity>
-                                                    )}  
-                                                </View>
+                                                        
+                                                        {/*editando tiempo de descanso */}
+                                                        {editingRestSetId === set.id ? (
+                                                        
+                                                            <View style={styles.restEditRow}>
+                                                                <View style={styles.restLine}/>
+                                                                {/* input editable */}
+                                                                <TextInput
+                                                                    style={styles.restInput}
+                                                                    value={editRestValue}
+                                                                    onChangeText={setEditRestValue}
+                                                                    keyboardType="numeric"
+                                                                    //teclado aparece automaticamente                                            
+                                                                    autoFocus={true}
+                                                                    //guardar cuando el usuario sale del input
+                                                                    onBlur={() => handleSaveRest(exercise.id, set)}
+                                                                />
+                                                                <View style={styles.restLine}/>
+                                                            </View>
+                                                        ) : (
+                                                            //texto con el timer
+                                                            <TouchableOpacity onPress={() => handleEditRest(set)} style={styles.restRow}>
+                                                                <View style={styles.restLine}/>
+                                                                <Text style={[styles.restText, activeTimerSetId === set.id && styles.activeTimer]}>
+                                                                    {activeTimerSetId === set.id 
+                                                                        ? `⏱️ ${Math.floor(timerSeconds / 60)}:${(timerSeconds % 60).toString().padStart(2, '0')}`
+                                                                        : `${set.restSeconds ? `${Math.floor(set.restSeconds / 60)}:${(set.restSeconds % 60).toString().padStart(2, '0')}` : '0:00'}`
+                                                                    }
+                                                                </Text>
+                                                                <View style={styles.restLine}/>
+                                                            </TouchableOpacity>
+                                                        )}  
+                                                    </View>
+                                                </Swipeable>
                                             ))}
                                             <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
                                                 <Text style={styles.addSetButtonText}>agregar serie</Text>

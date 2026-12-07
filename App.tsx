@@ -86,11 +86,14 @@ export default function App(){
   return (
     //envolvemos la app en GestureHandlerRootView que es el detector de gestos 
     <GestureHandlerRootView style={{ flex: 1}}>
-      {/*todas las pantallas estaran  dentro del ThemeProvider pueden usar useTheme()*/} 
+      {/*todas las pantallas estaran  dentro del ThemeProvider pueden usar useTheme(), colores */} 
       <ThemeProvider>
+        {/*WorkoutProvider para el estado del workout*/}
         <WorkoutProvider>
           <NavigationContainer>
+            {/* Stack.Navigator contenedor que maneja la pila de pantallas */}
             <Stack.Navigator initialRouteName="Login">
+              {/* Stack.Screen para registrar cada pantalla */}
               <Stack.Screen
                 name="Login"
                 component={LoginScreen}
@@ -125,6 +128,11 @@ export default function App(){
                 name="AddSets"
                 component={AddSetsScreen}
                 options={{title: 'Agregar Sets'}}
+              />
+              <Stack.Screen
+                name="SelectExercises"
+                component={ExercisesScreen}
+                options={{title: 'Seleccionar Ejercicio'}}
               />
             </Stack.Navigator>
             <WorkoutModal/>

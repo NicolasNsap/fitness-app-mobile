@@ -6,9 +6,14 @@ type WorkoutContextType = {
     isWorkoutActive: boolean;
     isMinimized: boolean;
     activeWorkout: any;
+    pendingExercises: any[];//ejercicios pendientes para agregar al workout
     startWorkout: (workout: any) => void;
     endWorkout: () => void;
     toggleMinimize: () => void;
+    addExercisesToWorkout: (exercises: any[]) => void;
+    clearPendingExercises: () => void;//para limpiar desppues de agregar al workout
+    isSelectingExercises: boolean;
+    setIsSelectingExercises: (value: boolean) => void;
 
 };
 
@@ -27,6 +32,11 @@ export function WorkoutProvider({children} : {children: ReactNode}) {
 
     //estado del workout actual
     const [ activeWorkout, setActiveWorkout] = useState<any>(null);
+
+    //ejercicios pendientes de agregar
+    const [pendingExercises, setPendingExercises] = useState<any[]>([]);
+
+    const [isSelectingExercises, setIsSelectingExercises] = useState(false);
 
     //cear las funciones
 
@@ -50,9 +60,31 @@ export function WorkoutProvider({children} : {children: ReactNode}) {
         setIsMinimized(prev => prev === true ? false : true)
     };
 
+    //guardar ejercicios seleccionados
+    const addExercisesToWorkout = (exercises: any[]) => {
+        setPendingExercises(exercises);
+    };
+
+    //limpiar despues de agregar
+    const clearPendingExercises = () => {
+        setPendingExercises([]);
+    };
+
     //retornar el privider con los valores
     return (
-        <WorkoutContext.Provider value={{isWorkoutActive, isMinimized, activeWorkout, startWorkout, endWorkout, toggleMinimize}}>
+        <WorkoutContext.Provider value={{
+            isWorkoutActive, 
+            isMinimized, 
+            activeWorkout,
+            pendingExercises, 
+            startWorkout, 
+            endWorkout, 
+            toggleMinimize,
+            addExercisesToWorkout,
+            clearPendingExercises,
+            isSelectingExercises,
+            setIsSelectingExercises
+        }}>
             {/* quienes accederan a los datos del provider */}
             {children}
         </WorkoutContext.Provider>

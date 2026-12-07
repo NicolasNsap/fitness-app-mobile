@@ -2,12 +2,20 @@ import { View, Text, TouchableOpacity, StyleSheet, FlatList, TextInput, Modal} f
 import { useEffect, useState } from "react";
 import { exerciseService } from "../services/api";
 import { useTheme } from "../theme/ThemeContext";
+import { useNavigation } from "@react-navigation/native";
+import { useWorkout } from "../context/WorkoutContext";
 
 
 
-export default function ExercisesScreen() {
+export default function ExercisesScreen({ route }: any) {
+    
     const {theme} = useTheme();
     const styles = createStyles(theme);
+    const navigation = useNavigation();
+    const {addExercisesToWorkout, setIsSelectingExercises} = useWorkout();
+    //extraer mode con valor por defecto 'view'
+    const { mode = 'view' } = route.params || {};
+
     //estados para ejercicios y busqueda
     const [exercises, setExercises ] = useState([]);
     const [ searchText, setSearchText ] = useState('');
@@ -17,7 +25,10 @@ export default function ExercisesScreen() {
     //estados para el modal del detalle del ejercico
     const [showExerciseModal, setShowExerciseModal] = useState(false);
     //estado para guardar el id del ejercicio selecionado
-    const [selectedExercise, setSelectedExercise] = useState<any> (null);
+    const [selectedExercise, setSelectedExercise] = useState<any>(null);
+
+    //esetados para ejercicios seleccioandos y ser agregados al entrenamiento(array de IDs)
+    const [selectedExercises, setSelectedExercises] = useState<string[]>([]);
  
     //funcion para cargar ejercicos
     const loadExercises = async () => {
@@ -52,7 +63,38 @@ export default function ExercisesScreen() {
         setShowExerciseModal(true);
         //mostrar info del ejercicio
         setSelectedExercise(exercise);
-    }
+    };
+
+    //funcion para selecciones y deseleccionar ejercicios
+    const toggleExerciseSelection = (exercideId: string) => {
+        //se usa prev para ver el estado actual
+        setSelectedExercises(prev => {
+            //si ya esta seleccioando, quitarlo
+            if (prev.includes(exercideId)) {
+                return prev.filter(id => id !== exercideId);
+            }
+            //si no esta, agregalo
+            return [...prev, exercideId]
+        });
+    };
+
+    //enviar los ejercicos seleccionados al workoutModal
+    const handleConfirmSelection = () => {
+        //obtener la info completa de los ejercicios seleccionados
+        const exercisesToAdd = exercises.filter((e: any) => 
+            selectedExercises.includes(e.id)
+        );  
+
+        //agregar al workout via contexto
+        addExercisesToWorkout(exercisesToAdd);
+
+        setSelectedExercises([]);//limpiar seleccion local
+        setIsSelectingExercises(false);//muestra el modal de nuevo
+        //volver atras
+        navigation.goBack();
+
+    };
+
 
     return (
         <View style={styles.container}>
@@ -121,9 +163,32 @@ export default function ExercisesScreen() {
                 data={filteredExercises}
                 keyExtractor={(item: any) => item.id}
                 renderItem={({item: exercise}) => (
-                    <TouchableOpacity style={styles.exerciseCard} onPress={() => handleOpenExerciseModal(exercise)}>
-                        <Text style={styles.cardExerciseName}>{exercise.name}</Text>
-                        <Text style={styles.cardExerciseMuscle}>{exercise.muscleGroup}</Text>
+                    <TouchableOpacity 
+                        style={[styles.exerciseCard,
+                        //si esta en modo seleccion y esta seleccionado, aplicar estilo
+                        mode === 'selection' && selectedExercises.includes(exercise.id) && styles.exerciseCardSelected
+                    ]}
+                    onPress={() => {
+                        if (mode === 'selection') {
+                            //modo seleccion: agregar/quitar de la lista
+                            toggleExerciseSelection(exercise.id);
+                        } else {
+                            //modo vista: mostrar infor
+                            handleOpenExerciseModal(exercise);
+                        }
+                    }}
+                >
+                    
+                        <View style={styles.exerciseCardContent}>
+                            <View>
+                                <Text style={styles.cardExerciseName}>{exercise.name}</Text>
+                                <Text style={styles.cardExerciseMuscle}>{exercise.muscleGroup}</Text>
+                            </View>
+                            {/* mostrar checkmark si esta seleccioando */}
+                            {mode === 'selection' && selectedExercises.includes(exercise.id) && (
+                                <Text style={styles.checkmark}>✓</Text>
+                            )}
+                        </View>
                     </TouchableOpacity>
                 )}
             />
@@ -155,12 +220,20 @@ export default function ExercisesScreen() {
                     
                         </View>
                     )}
-                </View>
-                
-
-
+                </View>               
             </Modal>
 
+            {/*boton agregar solo en modo seleccion y volver al workout */}
+            {mode === 'selection' && selectedExercises.length > 0 && (
+                <TouchableOpacity
+                    style={styles.addButton}
+                    onPress={handleConfirmSelection}    
+                >
+                    <Text style={styles.addButtonText}>
+                        Agregar {selectedExercises.length} ejercicio(s)
+                    </Text>
+                </TouchableOpacity>
+            )}
         </View>
     
     );
@@ -279,6 +352,32 @@ const createStyles = (theme: any) => StyleSheet.create({
         color: theme.textSecondary,
         fontSize: 14,
         marginBottom: 5,
+    },
+    exerciseCardSelected: {
+        borderColor: theme.primary,
+        borderWidth: 2,
+    },
+    checkmark: {
+        color: theme.primary,
+        fontSize: 20,
+        fontWeight: 'bold',  
+    },
+    exerciseCardContent: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+    },
+    addButton: {
+        backgroundColor: theme.primary,
+        padding: 16,
+        borderRadius: 10,
+        margin: 20,
+        alignItems: 'center',
+    },
+    addButtonText: {
+        color: '#FFFFFF',
+        fontSize: 16,
+        fontWeight: 'bold',
     },
 
 });

@@ -1,16 +1,17 @@
 import { View, Text, TouchableOpacity, StyleSheet, FlatList, TextInput, Alert, ScrollView, Modal, Vibration } from "react-native";
 //importar useWorkout para acceder a los datos desde un componente
-import { useWorkout } from "../context/WorkoutContext";
-import { useTheme } from "../theme/ThemeContext";
-import { useState, useEffect, useRef } from "react";
-import { workoutService } from "../services/api";
-import { setService } from "../services/api";
-import { exerciseService } from "../services/api";
-import { workoutStorage } from "../services/workoutStorage";
+import { useWorkout } from "../../context/WorkoutContext";
+import { useTheme } from "../../theme/ThemeContext";
+import React, { useState, useEffect, useRef } from "react";
+import { workoutService } from "../../services/api";
+import { setService } from "../../services/api";
+import { exerciseService } from "../../services/api";
+import { workoutStorage } from "../../services/workoutStorage";
 import Toast from "react-native-toast-message";
 import  ReanimatedSwipeable  from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { Audio } from "expo-av";
 import { useNavigation } from "@react-navigation/native";
+import { SetRow } from "./SetRow";
 
 //cracion del componente
 export default function WorkoutModal() {
@@ -180,7 +181,7 @@ export default function WorkoutModal() {
                         playThroughEarpieceAndroid: true,
                     });
                     const { sound } = await Audio.Sound.createAsync(
-                        require('../../assets/sounds/bell.mp3')
+                        require('../../../assets/sounds/bell.mp3')
                     );
 
                     await sound.setVolumeAsync(1.0);
@@ -798,102 +799,62 @@ export default function WorkoutModal() {
 
                                                 {/* ---------SETS--------*/}
                                                 {/* se recorre cada uno de los elementos(sets) del array y se retorna en la ui */}
-                                                {exercise.sets?.map((set: any, index: number) => (
-                                                    <ReanimatedSwipeable
-                                                        key={set.id}
-                                                        renderRightActions={() => (
-                                                            <TouchableOpacity
-                                                            style={{backgroundColor: 'red', justifyContent: 'center', paddingHorizontal: 20}} onPress={() => handleDeleteSet(exercise.id, set.id)}>
-                                                                <Text style={{color: 'white'}}>Eliminar</Text>
+                                                {exercise.sets?.map((set: any) => (
+                                                    <React.Fragment key={set.id}>
+                                                        <SetRow
+                                                            set={set}
+                                                            exerciseId={exercise.id}
+                                                            onToggleCompleted={() => handleToggleCompleted(exercise.id, set)}
+                                                            onDeleteSet={() => handleDeleteSet(exercise.id, set.id)}
+                                                            onSaveWeight={(weight) => handleSaveWeight(exercise.id, set.id, weight)}
+                                                            onSaveReps={(reps) => handleSaveReps(exercise.id, set.id, reps)}
+                                                            styles={styles}
+                                                        />
+                                                    
+                                                            
+                                                        {/*editando tiempo de descanso */}
+                                                        {editingRestSetId === set.id ? (
+                                                        
+                                                            <View style={styles.restEditRow}>
+                                                                <View style={styles.restLine}/>
+                                                                {/* input editable */}
+                                                                <TextInput
+                                                                    selectTextOnFocus={true}
+                                                                    style={styles.restInput}
+                                                                    value={formatRestInput(editRestValue)}
+                                                                    onChangeText={(text) => {
+                                                                        let numbers = text.replace(/\D/g, '');
+                                                                        //si hay mas de 4 figitos, tomar los ultimos 4
+                                                                        if (numbers.length > 4) {
+                                                                            numbers = numbers.slice(-4);
+                                                                        }
+                                                                        setEditRestValue(numbers);
+                                                                    }}
+                                                                    keyboardType="numeric"
+                                                                    //teclado aparece automaticamente                                            
+                                                                    autoFocus={true}
+                                                                    //guardar cuando el usuario sale del input
+                                                                    onBlur={() => handleSaveRest(exercise.id, set)}
+                                                                />
+                                                                <View style={styles.restLine}/>
+                                                            </View>
+                                                        ) : (
+                                                            //texto con el timer
+                                                            <TouchableOpacity onPress={() => handleEditRest(set)} style={styles.restRow}>
+                                                                <View style={styles.restLine}/>
+                                                                <Text style={[styles.restText, activeTimerSetId === set.id && styles.activeTimer]}>
+                                                                    {activeTimerSetId === set.id 
+                                                                        ? `⏱️ ${Math.floor(timerSeconds / 60)}:${(timerSeconds % 60).toString().padStart(2, '0')}`
+                                                                        : `${set.restSeconds ? `${Math.floor(set.restSeconds / 60)}:${(set.restSeconds % 60).toString().padStart(2, '0')}` : '0:00'}`
+                                                                    }
+                                                                </Text>
+                                                                <View style={styles.restLine}/>
                                                             </TouchableOpacity>
                                                         )}
-                                                    >
-                                                        {/* <View key={index} style={[styles.setContainer, set.completed && styles.setRowCompleted]}> */}
-                                                        <View  style={[styles.setContainer, set.completed && styles.setRowComleted]}>
-                                                            {/* fila del set: numero, peso, resps, checkbox */}
-                                                            <View  style={styles.setRow}>
-                                                                {/* numero de serie */}
-                                                                <Text style={styles.setNumberBox}>{set.setNumber}</Text>
-                                                    
-                                                                {/*edicion inline peso */}
-                                                                {set.completed ? (
-                                                                    <Text style={styles.setTextCompleted}>{set.weight}</Text>
-                                                                ) : (
-                                                                    <TextInput
-                                                                        selectTextOnFocus={true}
-                                                                        style={styles.setInputInline}
-                                                                        defaultValue={set.weight.toString()}
-                                                                        keyboardType="numeric"
-                                                                        placeholder=""
-                                                                        onEndEditing={(e) => handleSaveWeight(exercise.id, set.id, e.nativeEvent.text)}
-                                                                    />
-                                                                )}  
-                                                                {/*edicion inline reps */}
-                                                                {set.completed ? (
-                                                                    <Text style={styles.setTextCompleted}>{set.reps}</Text>
-                                                                ) : (
-                                                                    <TextInput
-                                                                        selectTextOnFocus={true}
-                                                                        style={styles.setInputInline}
-                                                                        defaultValue={set.reps.toString()}
-                                                                        keyboardType="numeric"
-                                                                        placeholder=""
-                                                                        onEndEditing={(e) => handleSaveReps(exercise.id, set.id, e.nativeEvent.text)}
-                                                                    />
-                                                                )}  
-                                                                {/* checkbox para marcar serie como completada */}
-                                                                <TouchableOpacity
-                                                                    style={[styles.checkboxSet, set.completed && styles.checkboxSetCompleted]} 
-                                                                    onPress={() => handleToggleCompleted(exercise.id, set)}
-                                                                >
-                                                                    <Text style={[styles.checkboxSetText, !set.completed && styles.checkboxSetTextIncomplete]}>✓</Text>
-                                                            
-                                                                </TouchableOpacity>
-                                                            </View>
-                                                            
-                                                            {/*editando tiempo de descanso */}
-                                                            {editingRestSetId === set.id ? (
-                                                            
-                                                                <View style={styles.restEditRow}>
-                                                                    <View style={styles.restLine}/>
-                                                                    {/* input editable */}
-                                                                    <TextInput
-                                                                        selectTextOnFocus={true}
-                                                                        style={styles.restInput}
-                                                                        value={formatRestInput(editRestValue)}
-                                                                        onChangeText={(text) => {
-                                                                            let numbers = text.replace(/\D/g, '');
-                                                                            //si hay mas de 4 figitos, tomar los ultimos 4
-                                                                            if (numbers.length > 4) {
-                                                                                numbers = numbers.slice(-4);
-                                                                            }
-                                                                            setEditRestValue(numbers);
-                                                                        }}
-                                                                        keyboardType="numeric"
-                                                                        //teclado aparece automaticamente                                            
-                                                                        autoFocus={true}
-                                                                        //guardar cuando el usuario sale del input
-                                                                        onBlur={() => handleSaveRest(exercise.id, set)}
-
-                                                                    />
-                                                                    <View style={styles.restLine}/>
-                                                                </View>
-                                                            ) : (
-                                                                //texto con el timer
-                                                                <TouchableOpacity onPress={() => handleEditRest(set)} style={styles.restRow}>
-                                                                    <View style={styles.restLine}/>
-                                                                    <Text style={[styles.restText, activeTimerSetId === set.id && styles.activeTimer]}>
-                                                                        {activeTimerSetId === set.id 
-                                                                            ? `⏱️ ${Math.floor(timerSeconds / 60)}:${(timerSeconds % 60).toString().padStart(2, '0')}`
-                                                                            : `${set.restSeconds ? `${Math.floor(set.restSeconds / 60)}:${(set.restSeconds % 60).toString().padStart(2, '0')}` : '0:00'}`
-                                                                        }
-                                                                    </Text>
-                                                                    <View style={styles.restLine}/>
-                                                                </TouchableOpacity>
-                                                            )}  
-                                                        </View>
-                                                    </ReanimatedSwipeable>
+                                                    </React.Fragment>  
+                                                        
                                                 ))}
+                                                
                                                 <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
                                                     <Text style={styles.addSetButtonText}>agregar serie</Text>
                                                 </TouchableOpacity>

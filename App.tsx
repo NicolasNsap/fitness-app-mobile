@@ -20,7 +20,7 @@ import { ThemeProvider, useTheme } from "./src/theme/ThemeContext";
 //import de WorkoutProvider
 import { WorkoutProvider } from "./src/context/WorkoutContext";
 //import componente WorkoutModal
-import WorkoutModal from "./src/components/WorkoutModal";
+import WorkoutModal from "./src/components/workout/WorkoutModal";
 import Toast from "react-native-toast-message";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 

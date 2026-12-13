@@ -6,7 +6,7 @@ type WorkoutContextType = {
     isWorkoutActive: boolean;
     isMinimized: boolean;
     activeWorkout: any;
-    pendingExercises: any[];//ejercicios pendientes para agregar al workout
+    pendingExercises: any[];//almacena ejercicios seleccinados temporalmente
     startWorkout: (workout: any) => void;
     endWorkout: () => void;
     toggleMinimize: () => void;

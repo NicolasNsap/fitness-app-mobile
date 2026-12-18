@@ -166,11 +166,19 @@ export const workoutService = {
     return response.json();
   },
 
-  completeWorkout: async (workoutId: string, durationSeconds?: number) => {
+  completeWorkout: async (workoutId: string, durationSeconds?: number, name?: string) => {
     const token = await AsyncStorage.getItem('token');
-    const url = durationSeconds
-      ? `${API_URL}/workouts/${workoutId}/complete?durationSeconds=${durationSeconds}`
-      : `${API_URL}/workouts/${workoutId}/complete`;
+
+    let url = `${API_URL}/workouts/${workoutId}/complete?`;
+    const params: string[] = [];
+    
+    if (durationSeconds) params.push(`durationSeconds=${durationSeconds}`);
+    if (name) params.push(`name=${encodeURIComponent(name)}`);
+
+    if (params.length > 0) {
+      url += '?' + params.join('&');
+    }
+
     const  response = await fetch(url, {
       method: 'PATCH',
       headers: {

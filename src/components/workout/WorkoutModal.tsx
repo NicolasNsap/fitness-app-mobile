@@ -47,7 +47,6 @@ export default function WorkoutModal() {
 
     //ESTADOS PARA EDITAR NOMBRE DEL ENTRENAIENTO INLINE
     const [editingWorkoutName, setEditingWorkoutName] = useState(false);
-    const [inlineWorkoutName, setInlineWorkoutName] = useState('');
 
 
 
@@ -247,7 +246,7 @@ export default function WorkoutModal() {
             }
 
             //marcar el workout como completado
-            await workoutService.completeWorkout(activeWorkout.id, workoutSeconds);
+            await workoutService.completeWorkout(activeWorkout.id, workoutSeconds, draft?.name);
 
             //eliminar draft de asyncStorage
             await workoutStorage.delete();
@@ -298,30 +297,30 @@ export default function WorkoutModal() {
 
     //iniciar edicion del nombre
     const handleStartEditName = () => {
-        justOpenedNameRef.current = true;
-        setInlineWorkoutName(workout.name || activeWorkout.name);
         setEditingWorkoutName(true);
-        setTimeout(() => {
-            justOpenedNameRef.current = false;
-        }, 300);
     };
 
     //guardar nombre editado
-    const handleSaveInlineName = async () => {
-
-        if (justOpenedNameRef.current) {
+    const handleSaveInlineName = async (newName: string) => {
+        //si esta vacio no guardar
+        if ( !newName.trim()) {
+            setEditingWorkoutName(false);
             return;
         }
+
         console.log('ID del workout: ', activeWorkout.id);
         try {
             const updatedWorkout = {
                 ...workout,
-                name: inlineWorkoutName
+                name: newName
             };
-
+            //actulizar workout con el nombre cambiado
             setWorkout(updatedWorkout);
+            //guardar en asyncStorage
             await workoutStorage.update(updatedWorkout);
+            //desactivar el cambio de nombre inline
             setEditingWorkoutName(false);
+
         } catch (error) {
             Alert.alert('Error', 'No se pudo actualizar el nombre');
             
@@ -391,7 +390,7 @@ export default function WorkoutModal() {
         return `${dayName} ${dayNumber} ${monthName}`;
     };
 
-        //eliminar ejercicio del entrenaiento
+    //eliminar ejercicio del entrenaiento
     const handleDeleteExercise = (exerciseId: string, exerciseName: string) => {
         console.log('workout.id:', workout.id);
         console.log('exerciseId:', exerciseId);
@@ -667,6 +666,7 @@ export default function WorkoutModal() {
         <>
             <View style={isMinimized ? styles.containerMinimized : styles.containerExpanded}>
                 {/* condicional ternario para verificar si la ventana esta minimizada a no */}
+                {/* VISTA MINIMIZADA */}
                 {isMinimized ? (
                     <TouchableOpacity style={styles.minimizedBar} onPress={toggleMinimize}>
                         <View style={styles.minimizedContent}>
@@ -677,7 +677,7 @@ export default function WorkoutModal() {
                     </TouchableOpacity>
 
                 ) : (
-                    //vista expandida
+                    // VISTA EXPANDIDA
                     <View style={styles.expandedModal}>
                         {/* barra superior fija */}
                         <View style={styles.fixedHeader}>
@@ -699,6 +699,7 @@ export default function WorkoutModal() {
 
                         {/*<Text style={styles.date}>{workout?.date ? formatDate(workout.date) : ''}</Text>*/}
                     </View>
+
                         {/*CONTENIDO QUE ESCROLEA*/}
                         {/* agregar ejecicios al entrenamiento */}
                         {loading ? (
@@ -707,6 +708,27 @@ export default function WorkoutModal() {
                             <Text style={styles.loadingText}>Cargando...</Text>
                         ) : (
                             <>
+                                {/* NOMBRE Y FECHA FUERA DEL FLATLIST*/}
+                                <View style={styles.scrollHeader}>
+                                    {editingWorkoutName ? (
+                                        //input para editar nombre
+                                        <TextInput
+                                            style={styles.title}
+                                            defaultValue={workout?.name || activeWorkout.name}
+                                            autoFocus={true}
+                                            onEndEditing={(e) => handleSaveInlineName(e.nativeEvent.text)}
+                                        />
+                                    ):(
+                                        //texto tocable para iniciar edicion
+                                        <TouchableOpacity onPress={handleStartEditName}>
+                                            <Text style={styles.title}>{workout?.name || activeWorkout.name}</Text>
+                                        </TouchableOpacity>
+                                    )}
+                                    <Text style={styles.date}>{workout?.date ? formatDate(workout.date) : ''}</Text>
+
+                                </View>
+
+                                {/*------------- SIN EJERCICIOS -------------------*/}
                                 {workout.exercises?.length === 0 ? (
                                         <View>
                                             <Text style={styles.empty}>No hay ejercicios aún</Text>
@@ -722,145 +744,126 @@ export default function WorkoutModal() {
                                             </TouchableOpacity>
                                         </View>
                                     ) : (
+                                        
+                                        /* LISTA DE EJERCICIOS*/
                                         <FlatList
                                             keyboardShouldPersistTaps="handled"
                                             removeClippedSubviews={false}
-                                            //ARRIBA DE LOS DATOS
-                                            ListHeaderComponent={() => (
-                                                <View style={styles.scrollHeader}>
-                                                    {/*nombre editable*/}
-                                                    {editingWorkoutName ? (
-                                                        <TextInput
-                                                            style={styles.title}
-                                                            value={inlineWorkoutName}
-                                                            onChangeText={setInlineWorkoutName}
-                                                            autoFocus={true}
-                                                            onBlur={handleSaveInlineName}
-                                                        />
-                                                    ):(
-                                                        <TouchableOpacity onPress={handleStartEditName}>
-                                                            <Text style={styles.title}>{workout?.name || activeWorkout.name}</Text>
-                                                        </TouchableOpacity>
-                                                    )}
-                                                    <Text style={styles.date}>{workout?.date ? formatDate(workout.date) : ''}</Text>
-
-                                                </View>
-                                            )}
-                                            //ABAJO DE LOS DATOS
-                                            ListFooterComponent = {()  => (
-                                                <View style={styles.footerButtons}>
-
-                                                    {/* BOTON ELIMINAR ENTRENAMIENTO */}
-                                                    <TouchableOpacity style={styles.deleteWorkoutButton} onPress={handleCancelWorkout}>
-                                                        <Text style={styles.buttonText}>cancelar entrenamiento</Text>
-                                                    </TouchableOpacity>
-
-                                                    {/*BOTON DE AGREGAR EJERCICIO */}
-                                                    <TouchableOpacity 
-                                                        style={styles.addExerciseButton} 
-                                                        onPress={() => {
-                                                            setIsSelectingExercises(true);
-                                                            navigation.navigate('SelectExercises', {mode: 'selection'});
-                                                        }}
-                                                    >
-                                                        <Text style={styles.addExerciseButtonText}>+ agregar ejercicio</Text>
-                                                    </TouchableOpacity>
-
-                                                </View>
-                                            )}
-
                                             //los datos (array de ejercicios)
                                             data={workout.exercises}
                                             //ID unico de cada uno de los datos en este caso de los ejercicios
                                             keyExtractor={(item: any) => item.id}
                                             //renderItem indica como dibujar cada elemento de la lista
+
+                                            //cada ejercicio
                                             renderItem={({ item: exercise }) => (
                                                 //tarjeta de ejercicio
-                                            <View style={styles.exerciseCard}>
-                                                {/* nombre del ejercicio + boton eliminar ejercicio */}
-                                                <View style={styles.exerciseHeader}>
-                                                    <Text style={styles.exerciseName}>{exercise.exerciseName || exercise.name}</Text>
-                                            
-                                                    {/*boton para eliminar ejercicios */}
-                                                    <TouchableOpacity 
-                                                        onPress={() => handleDeleteExercise(exercise.id, exercise.exerciseName)}
-                                                    >
-                                                        <Text style={styles.deleteButton}>x</Text>
-                                                    </TouchableOpacity>
-                                                </View>
-                                            
-                                                {/* encabezado de las columnas */}
-                                                <View style={styles.setHeader}>
-                                                    <Text style={[styles.setHeaderText, styles.setHeaderSerie]}>Serie</Text>
-                                                    <Text style={[styles.setHeaderText, styles.setHeaderKg]}>Kg</Text>
-                                                    <Text style={[styles.setHeaderText, styles.setHeaderRep]}>Rep.</Text>
-                                                    <Text style={[styles.setHeaderText, styles.setHeaderCheck]}>✓</Text>
-                                                </View>
-
-                                                {/* ---------SETS--------*/}
-                                                {/* se recorre cada uno de los elementos(sets) del array y se retorna en la ui */}
-                                                {exercise.sets?.map((set: any) => (
-                                                    <React.Fragment key={set.id}>
-                                                        <SetRow
-                                                            set={set}
-                                                            exerciseId={exercise.id}
-                                                            onToggleCompleted={() => handleToggleCompleted(exercise.id, set)}
-                                                            onDeleteSet={() => handleDeleteSet(exercise.id, set.id)}
-                                                            onSaveWeight={(weight) => handleSaveWeight(exercise.id, set.id, weight)}
-                                                            onSaveReps={(reps) => handleSaveReps(exercise.id, set.id, reps)}
-                                                            styles={styles}
-                                                        />
-                                                    
-                                                            
-                                                        {/*editando tiempo de descanso */}
-                                                        {editingRestSetId === set.id ? (
-                                                        
-                                                            <View style={styles.restEditRow}>
-                                                                <View style={styles.restLine}/>
-                                                                {/* input editable */}
-                                                                <TextInput
-                                                                    selectTextOnFocus={true}
-                                                                    style={styles.restInput}
-                                                                    value={formatRestInput(editRestValue)}
-                                                                    onChangeText={(text) => {
-                                                                        let numbers = text.replace(/\D/g, '');
-                                                                        //si hay mas de 4 figitos, tomar los ultimos 4
-                                                                        if (numbers.length > 4) {
-                                                                            numbers = numbers.slice(-4);
-                                                                        }
-                                                                        setEditRestValue(numbers);
-                                                                    }}
-                                                                    keyboardType="numeric"
-                                                                    //teclado aparece automaticamente                                            
-                                                                    autoFocus={true}
-                                                                    //guardar cuando el usuario sale del input
-                                                                    onBlur={() => handleSaveRest(exercise.id, set)}
-                                                                />
-                                                                <View style={styles.restLine}/>
-                                                            </View>
-                                                        ) : (
-                                                            //texto con el timer
-                                                            <TouchableOpacity onPress={() => handleEditRest(set)} style={styles.restRow}>
-                                                                <View style={styles.restLine}/>
-                                                                <Text style={[styles.restText, activeTimerSetId === set.id && styles.activeTimer]}>
-                                                                    {activeTimerSetId === set.id 
-                                                                        ? `⏱️ ${Math.floor(timerSeconds / 60)}:${(timerSeconds % 60).toString().padStart(2, '0')}`
-                                                                        : `${set.restSeconds ? `${Math.floor(set.restSeconds / 60)}:${(set.restSeconds % 60).toString().padStart(2, '0')}` : '0:00'}`
-                                                                    }
-                                                                </Text>
-                                                                <View style={styles.restLine}/>
-                                                            </TouchableOpacity>
-                                                        )}
-                                                    </React.Fragment>  
-                                                        
-                                                ))}
+                                                <View style={styles.exerciseCard}>
+                                                    {/* nombre del ejercicio + boton eliminar ejercicio */}
+                                                    <View style={styles.exerciseHeader}>
+                                                        <Text style={styles.exerciseName}>{exercise.exerciseName || exercise.name}</Text>
                                                 
-                                                <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
-                                                    <Text style={styles.addSetButtonText}>agregar serie</Text>
+                                                        {/*boton para eliminar ejercicios */}
+                                                        <TouchableOpacity 
+                                                            onPress={() => handleDeleteExercise(exercise.id, exercise.exerciseName)}
+                                                        >
+                                                            <Text style={styles.deleteButton}>x</Text>
+                                                        </TouchableOpacity>
+                                                    </View>
+                                            
+                                                    {/* encabezado de las columnas */}
+                                                    <View style={styles.setHeader}>
+                                                        <Text style={[styles.setHeaderText, styles.setHeaderSerie]}>Serie</Text>
+                                                        <Text style={[styles.setHeaderText, styles.setHeaderKg]}>Kg</Text>
+                                                        <Text style={[styles.setHeaderText, styles.setHeaderRep]}>Rep.</Text>
+                                                        <Text style={[styles.setHeaderText, styles.setHeaderCheck]}>✓</Text>
+                                                    </View>
+
+                                                    {/* ---------SETS(SERIES)--------*/}
+                                                    {/* se recorre cada uno de los elementos(sets) del array y se retorna en la ui */}
+                                                    {exercise.sets?.map((set: any) => (
+                                                        <React.Fragment key={set.id}>
+                                                            <SetRow
+                                                                set={set}
+                                                                exerciseId={exercise.id}
+                                                                onToggleCompleted={() => handleToggleCompleted(exercise.id, set)}
+                                                                onDeleteSet={() => handleDeleteSet(exercise.id, set.id)}
+                                                                onSaveWeight={(weight) => handleSaveWeight(exercise.id, set.id, weight)}
+                                                                onSaveReps={(reps) => handleSaveReps(exercise.id, set.id, reps)}
+                                                                styles={styles}
+                                                            />
+
+
+                                                            {/*editando tiempo de descanso */}
+                                                            {editingRestSetId === set.id ? (
+                                                            
+                                                                <View style={styles.restEditRow}>
+                                                                    <View style={styles.restLine}/>
+                                                                    {/* input editable */}
+                                                                    <TextInput
+                                                                        selectTextOnFocus={true}
+                                                                        style={styles.restInput}
+                                                                        value={formatRestInput(editRestValue)}
+                                                                        onChangeText={(text) => {
+                                                                            let numbers = text.replace(/\D/g, '');
+                                                                            //si hay mas de 4 figitos, tomar los ultimos 4
+                                                                            if (numbers.length > 4) {
+                                                                                numbers = numbers.slice(-4);
+                                                                            }
+                                                                            setEditRestValue(numbers);
+                                                                        }}
+                                                                        keyboardType="numeric"
+                                                                        //teclado aparece automaticamente                                            
+                                                                        autoFocus={true}
+                                                                        //guardar cuando el usuario sale del input
+                                                                        onBlur={() => handleSaveRest(exercise.id, set)}
+                                                                    />
+                                                                    <View style={styles.restLine}/>
+                                                                </View>
+                                                            ) : (
+                                                                //texto con el timer
+                                                                <TouchableOpacity onPress={() => handleEditRest(set)} style={styles.restRow}>
+                                                                    <View style={styles.restLine}/>
+                                                                    <Text style={[styles.restText, activeTimerSetId === set.id && styles.activeTimer]}>
+                                                                        {activeTimerSetId === set.id 
+                                                                            ? `⏱️ ${Math.floor(timerSeconds / 60)}:${(timerSeconds % 60).toString().padStart(2, '0')}`
+                                                                            : `${set.restSeconds ? `${Math.floor(set.restSeconds / 60)}:${(set.restSeconds % 60).toString().padStart(2, '0')}` : '0:00'}`
+                                                                        }
+                                                                    </Text>
+                                                                    <View style={styles.restLine}/>
+                                                                </TouchableOpacity>
+                                                            )}
+                                                        </React.Fragment>  
+
+                                                    ))}
+                                                    {/* BOTON AGRGAR SERIE*/}
+                                                    <TouchableOpacity style={styles.addSetButton} onPress={() => handleAddSet(exercise)}>
+                                                        <Text style={styles.addSetButtonText}>agregar serie</Text>
+                                                    </TouchableOpacity>
+
+                                                </View>                                          
+                                        )}
+                                        //----- BOTONES AL FINAL DE LA LISTA ----
+                                        ListFooterComponent={() => (
+                                            <View style={styles.footerButtons}>
+                                                <TouchableOpacity
+                                                    style={styles.addExerciseButton}
+                                                    onPress={() => {
+                                                        setIsSelectingExercises(true);
+                                                        navigation.navigate('SelectExercises', {mode: 'selection'});
+                                                    }}
+                                                >
+                                                    <Text style={styles.addExerciseButtonText}>+ agregar ejercicios</Text>
                                                 </TouchableOpacity>
 
-                                            </View>                                          
+                                                <TouchableOpacity style={styles.deleteWorkoutButton} onPress={handleCancelWorkout}>
+                                                    <Text style={styles.buttonText}>cancelar entrenamiento</Text>
+                                                </TouchableOpacity>
+                                                
+
+                                            </View>
                                         )}
+
                                     />                                   
                                 )}
                             </>
